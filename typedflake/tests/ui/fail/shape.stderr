@@ -34,8 +34,14 @@ error: the field of an ID must be private; read it with `.get()` and build IDs w
 21 | struct PublicField(pub i64);
    |                    ^^^
 
-error: `#[typedflake]` supports only tuple structs with one `i64` or `u64` field, like `struct UserId(i64);`
-  --> tests/ui/fail/shape.rs:24:6
+error: attributes on the field of an ID have no effect; put them on the struct
+  --> tests/ui/fail/shape.rs:24:23
    |
-24 | enum NotAStruct {
+24 | struct FieldAttribute(#[cfg(false)] i64);
+   |                       ^^^^^^^^^^^^^
+
+error: `#[typedflake]` supports only tuple structs with one `i64` or `u64` field, like `struct UserId(i64);`
+  --> tests/ui/fail/shape.rs:27:6
+   |
+27 | enum NotAStruct {
    |      ^^^^^^^^^^

@@ -35,6 +35,12 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
              `try_from`",
         ));
     }
+    if let Some(attr) = field.attrs.first() {
+        return Err(syn::Error::new_spanned(
+            attr,
+            "attributes on the field of an ID have no effect; put them on the struct",
+        ));
+    }
     check_attributes(&input.attrs)?;
 
     let args = Args::parse(args, repr)?;
@@ -404,7 +410,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 /// Reads an ID written by `encode`. Only that exact form is
                 /// accepted.
                 pub fn decode(
-                    text: &str,
+                    text: &::core::primitive::str,
                 ) -> ::core::result::Result<Self, #tf::DecodeIdError> {
                     <Self as #tf::EncodedId>::decode(text)
                 }
@@ -519,7 +525,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             /// Returns when the ID was created, in milliseconds since the Unix
             /// epoch.
-            pub fn unix_millis(self) -> ::core::result::Result<u64, #tf::TimestampError> {
+            pub fn unix_millis(self) -> ::core::result::Result<::core::primitive::u64, #tf::TimestampError> {
                 <Self as #tf::Id>::unix_millis(self)
             }
         }
@@ -539,7 +545,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         impl ::core::str::FromStr for #name {
             type Err = #tf::ParseIdError;
 
-            fn from_str(text: &str) -> ::core::result::Result<Self, Self::Err> {
+            fn from_str(text: &::core::primitive::str) -> ::core::result::Result<Self, Self::Err> {
                 #tf::__private::parse(text)
             }
         }
