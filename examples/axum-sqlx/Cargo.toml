@@ -5,7 +5,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-typedflake = { workspace = true, features = ["serde", "sqlx-postgres"] }
+typedflake = { workspace = true, features = ["serde", "sqlx-postgres", "tokio"] }
 axum = "0.8"
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "derive"] }
 serde = { workspace = true, features = ["derive"] }
