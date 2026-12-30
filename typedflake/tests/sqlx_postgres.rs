@@ -1,9 +1,9 @@
-#![cfg(feature = "sqlx-postgres")]
-
 //! Round trips through a real PostgreSQL server.
 //!
 //! Set `TYPEDFLAKE_TEST_POSTGRES_URL` to run these tests; without it they are
 //! skipped. Each test uses temporary tables on a single connection.
+//!
+//! `tests/sqlx-0-9` compiles this same file against SQLx 0.9.
 
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row};

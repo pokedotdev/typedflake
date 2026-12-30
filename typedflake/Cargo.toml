@@ -19,7 +19,6 @@ all-features = true
 [dependencies]
 typedflake-macros.workspace = true
 serde = { workspace = true, optional = true }
-sqlx = { workspace = true, features = ["postgres"], optional = true }
 postgres-types = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["time"], optional = true }
 
@@ -37,10 +36,13 @@ bincode = "1.3"
 [features]
 default = []
 serde = ["dep:serde", "typedflake-macros/serde"]
-sqlx-postgres = ["dep:sqlx", "typedflake-macros/sqlx-postgres"]
+sqlx-postgres = ["typedflake-macros/sqlx-postgres"]
 postgres = ["dep:postgres-types", "typedflake-macros/postgres"]
 tokio = ["dep:tokio", "typedflake-macros/tokio"]
 
+[[test]]
+name = "sqlx_postgres"
+required-features = ["sqlx-postgres"]
 
 [[example]]
 name = "serde"

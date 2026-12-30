@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+See [MIGRATION.md](MIGRATION.md) for how to move from 0.3. The format of IDs is unchanged.
+
+### Added
+
+- `typedflake::SqlxPostgres` supports SQLx 0.9 as well as 0.8.
+
+### Changed
+
+- **Breaking:** `typedflake::SqlxPostgres` uses the `sqlx` that your crate depends on, which must enable its `postgres` feature. `typedflake` no longer depends on SQLx.
+
 ## [0.3.0](https://github.com/pokedotdev/typedflake/compare/v0.2.0...v0.3.0) - 2026-12-30
 
 See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is unchanged.

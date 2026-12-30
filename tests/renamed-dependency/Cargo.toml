@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 tf = { package = "typedflake", path = "../../typedflake", features = ["serde", "sqlx-postgres", "postgres", "tokio"] }
+db = { package = "sqlx", version = "0.8", default-features = false, features = ["postgres"] }
 
 [dev-dependencies]
 serde_json.workspace = true

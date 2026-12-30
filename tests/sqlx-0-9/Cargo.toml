@@ -1,0 +1,16 @@
+[package]
+name = "sqlx-0-9"
+description = "Runs the SQLx tests of `typedflake` against SQLx 0.9"
+edition.workspace = true
+# SQLx 0.9 needs a newer compiler than `typedflake` itself.
+rust-version = "1.94"
+publish = false
+
+[dev-dependencies]
+typedflake = { workspace = true, features = ["sqlx-postgres"] }
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "derive"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "sqlx_postgres"
+path = "../../typedflake/tests/sqlx_postgres.rs"

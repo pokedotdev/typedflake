@@ -87,8 +87,6 @@ pub mod __private {
     pub use crate::integrations::postgres;
     #[cfg(feature = "serde")]
     pub use crate::integrations::serde;
-    #[cfg(feature = "sqlx-postgres")]
-    pub use crate::integrations::sqlx_postgres;
 }
 
 /// Compiles the README's examples as doctests. They use every integration, so
