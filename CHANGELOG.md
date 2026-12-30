@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+## [0.3.0](https://github.com/pokedotdev/typedflake/compare/v0.2.0...v0.3.0) - 2026-12-30
+
+### Added
+
+- add from_raw, created_at, and first_at to ID types
+- compare, order, and convert encoded IDs as text
+- [**breaking**] simplify errors and make unix_millis infallible
+- [**breaking**] tolerate clock rollbacks of up to 10 ms
+- expose the default generator of an ID type
+
+### Fixed
+
+- reject attributes on the ID field and qualify generated types
+- reject nodes that pack wider than the ID format
+- [**breaking**] make IDs impossible to build without validation
+
+### Other
+
+- lower the minimum supported Rust version to 1.88
+- package the license and the files doctests include
+
 See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is unchanged.
 
 ### Added
