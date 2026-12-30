@@ -18,7 +18,7 @@ Snowflake-style IDs for Rust, where every kind of ID is its own type.
 
 ```toml
 [dependencies]
-typedflake = "0.2"
+typedflake = "0.3"
 ```
 
 ```rust
