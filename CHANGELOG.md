@@ -11,10 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.0](https://github.com/pokedotdev/typedflake/compare/v0.3.0...v0.4.0) - 2026-12-30
 
-### Added
-
-- [**breaking**] support SQLx 0.9 through the caller's own sqlx dependency
-
 See [MIGRATION.md](MIGRATION.md) for how to move from 0.3. The format of IDs is unchanged.
 
 ### Added
