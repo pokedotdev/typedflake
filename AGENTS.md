@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-TypedFlake generates Snowflake-style IDs where each kind of ID is its own type. It is a Rust workspace with MSRV 1.99:
+TypedFlake generates Snowflake-style IDs where each kind of ID is its own type. It is a Rust workspace with MSRV 1.88:
 
 - `typedflake/`: runtime and public interface.
 - `typedflake-macros/`: `#[typedflake]`, `TypedNode`, and the integration derives.
@@ -61,7 +61,7 @@ Macros only parse, report syntax errors, and forward to the runtime through `::t
 - Public behavior tests go in `typedflake/tests/<area>.rs`; unit tests sit beside the code.
 - A test that calls `typedflake::init` needs its own test file, because default nodes are process-wide.
 - Macro changes need accepted and rejected cases under `typedflake/tests/ui/`.
-- UI tests pin compiler diagnostics for Rust 1.99. Regenerate them with `TRYBUILD=overwrite cargo test -p typedflake --test ui`, once without features and once with `--all-features`. Set `TYPEDFLAKE_SKIP_UI=1` to skip them on another compiler.
+- UI tests pin compiler diagnostics for Rust 1.99, not the MSRV. Regenerate them with `TRYBUILD=overwrite cargo test -p typedflake --test ui`, once without features and once with `--all-features`. Set `TYPEDFLAKE_SKIP_UI=1` to skip them on another compiler.
 - Diagnostics that quote standard library sources depend on `rust-src` being installed. Keep those cases out of the UI tests and use `compile_fail` doctests in `lib.rs`.
 - `README.md` and `MIGRATION.md` are compiled as doctests, so their examples must build.
 

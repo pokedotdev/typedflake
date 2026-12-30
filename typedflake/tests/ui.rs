@@ -1,7 +1,7 @@
 //! Compile-time contract of the macros: what is accepted and how rejections
 //! are reported.
 //!
-//! The expected diagnostics are pinned to the MSRV toolchain. Set
+//! The expected diagnostics are pinned to Rust 1.99, which CI installs for them. Set
 //! `TYPEDFLAKE_SKIP_UI` to skip this test on other compilers, and
 //! `TRYBUILD=overwrite` to regenerate the `.stderr` files.
 
