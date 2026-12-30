@@ -82,7 +82,8 @@ impl<I: Id> Generator<I> {
     /// capacity.
     ///
     /// Only sequence exhaustion is retried; every other error returns at once.
-    /// Capacity returns with the next millisecond.
+    /// Capacity returns with the next millisecond, or once the clock catches
+    /// up with a tolerated rollback, at most about 10 ms later.
     pub fn generate_blocking(&self) -> Result<I, GenerateError> {
         loop {
             match self.generate() {
@@ -96,8 +97,9 @@ impl<I: Id> Generator<I> {
     /// Generates an ID, waiting for sequence capacity on a Tokio timer.
     ///
     /// Only sequence exhaustion is retried, and the timer is used only when
-    /// waiting is needed. Capacity returns with the next millisecond; to bound
-    /// the wait, wrap the call in `tokio::time::timeout`.
+    /// waiting is needed. Capacity returns with the next millisecond, or once
+    /// the clock catches up with a tolerated rollback, at most about 10 ms
+    /// later. To bound the wait, wrap the call in `tokio::time::timeout`.
     #[cfg(feature = "tokio")]
     pub async fn generate_async(&self) -> Result<I, GenerateError> {
         loop {
@@ -188,14 +190,18 @@ pub enum GenerateError {
         /// The format's epoch, in milliseconds since the Unix epoch.
         epoch_unix_millis: u64,
     },
-    /// The system clock moved behind the last issued timestamp. Generation
-    /// resumes on its own once the clock catches up.
+    /// The system clock moved more than 10 ms behind the last issued
+    /// timestamp. Generation resumes on its own once the clock catches up.
+    ///
+    /// Smaller steps are not an error: generation continues on the last
+    /// timestamp, so IDs can be up to 10 ms ahead of the clock.
     ClockRollback {
         /// How far the clock is behind the last issued timestamp.
         behind_millis: u64,
     },
-    /// Every sequence number of the current millisecond is used. Retrying on
-    /// the next millisecond succeeds.
+    /// Every sequence number of the current millisecond is used. Retrying
+    /// succeeds on the next millisecond, or once the clock catches up with a
+    /// tolerated rollback.
     SequenceExhausted,
     /// The current time no longer fits the format's timestamp width.
     TimestampExhausted,
@@ -438,10 +444,14 @@ mod tokio_tests {
         let generator = TestId::generator(0).unwrap();
         generator.generate_async().await.unwrap();
 
-        clock.set(EPOCH + 5);
+        clock.set(EPOCH);
+        assert!(generator.generate_async().await.is_ok());
+        clock.set(EPOCH + 100);
+        generator.generate_async().await.unwrap();
+        clock.set(EPOCH + 50);
         assert!(matches!(
             generator.generate_async().await,
-            Err(GenerateError::ClockRollback { behind_millis: 5 })
+            Err(GenerateError::ClockRollback { behind_millis: 50 })
         ));
     }
 }

@@ -9,6 +9,15 @@ use crate::format::Layout;
 use crate::generator::GenerateError;
 use crate::id::Id;
 
+/// How far the clock may fall behind the last issued timestamp before it is an
+/// error.
+///
+/// Time synchronization steps a clock back by a few milliseconds in normal
+/// operation. Issuing from the last timestamp meanwhile keeps IDs unique and
+/// increasing, at the price of timestamps ahead of the clock by at most this
+/// much, which is also the longest a waiting caller can be held up by it.
+const ROLLBACK_TOLERANCE_MILLIS: u64 = 10;
+
 /// Last issued timestamp and sequence, packed as `timestamp << sequence_bits |
 /// sequence` so both advance in one compare-and-swap.
 ///
@@ -32,7 +41,8 @@ impl State {
     /// read from the clock before it was stored, so a reading taken after the
     /// load can only be behind it if the clock itself went backwards. A
     /// rollback is therefore confirmed with a second reading before it is
-    /// reported.
+    /// treated as one. A confirmed rollback within
+    /// [`ROLLBACK_TOLERANCE_MILLIS`] continues on the stored timestamp.
     pub(crate) fn next(
         &self,
         layout: &Layout,
@@ -46,11 +56,11 @@ impl State {
 
             if now < last_timestamp {
                 now = elapsed()?;
-                if now < last_timestamp {
-                    return Err(GenerateError::ClockRollback {
-                        behind_millis: last_timestamp - now,
-                    });
+                let behind_millis = last_timestamp.saturating_sub(now);
+                if behind_millis > ROLLBACK_TOLERANCE_MILLIS {
+                    return Err(GenerateError::ClockRollback { behind_millis });
                 }
+                now = now.max(last_timestamp);
             }
             if now > layout.timestamp_max {
                 return Err(GenerateError::TimestampExhausted);
@@ -149,21 +159,43 @@ mod tests {
     }
 
     #[test]
-    fn rollback_is_reported_without_changing_state_and_recovers() {
+    fn large_rollback_is_reported_without_changing_state_and_recovers() {
         let layout = layout(42, 10, 12);
         let state = State::default();
 
         assert_eq!(state.next(&layout, || Ok(100)).unwrap(), (100, 0));
         assert!(matches!(
-            state.next(&layout, || Ok(97)),
-            Err(GenerateError::ClockRollback { behind_millis: 3 })
+            state.next(&layout, || Ok(50)),
+            Err(GenerateError::ClockRollback { behind_millis: 50 })
         ));
         assert!(matches!(
-            state.next(&layout, || Ok(99)),
-            Err(GenerateError::ClockRollback { behind_millis: 1 })
+            state.next(&layout, || Ok(89)),
+            Err(GenerateError::ClockRollback { behind_millis: 11 })
         ));
         // Once the clock catches up, generation continues where it left off.
         assert_eq!(state.next(&layout, || Ok(100)).unwrap(), (100, 1));
+        assert_eq!(state.next(&layout, || Ok(101)).unwrap(), (101, 0));
+    }
+
+    #[test]
+    fn small_rollback_continues_on_the_last_timestamp() {
+        let layout = layout(42, 10, 2);
+        let state = State::default();
+
+        assert_eq!(state.next(&layout, || Ok(100)).unwrap(), (100, 0));
+        assert_eq!(state.next(&layout, || Ok(99)).unwrap(), (100, 1));
+        assert_eq!(state.next(&layout, || Ok(90)).unwrap(), (100, 2));
+        assert_eq!(state.next(&layout, || Ok(95)).unwrap(), (100, 3));
+        // The sequence can run out before the clock catches up.
+        assert!(matches!(
+            state.next(&layout, || Ok(99)),
+            Err(GenerateError::SequenceExhausted)
+        ));
+        // Tolerated calls do not move the reference the limit is measured from.
+        assert!(matches!(
+            state.next(&layout, || Ok(89)),
+            Err(GenerateError::ClockRollback { behind_millis: 11 })
+        ));
         assert_eq!(state.next(&layout, || Ok(101)).unwrap(), (101, 0));
     }
 
