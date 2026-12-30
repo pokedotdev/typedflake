@@ -335,6 +335,75 @@ fn the_latest_possible_epoch_still_has_exact_times() {
 }
 
 #[test]
+fn from_raw_takes_plain_literals_and_validates() {
+    const SYSTEM: UserId = match UserId::from_raw(42) {
+        Ok(id) => id,
+        Err(_) => panic!("not a valid ID"),
+    };
+    assert_eq!(SYSTEM.get(), 42);
+    assert_eq!(
+        UnsignedId::from_raw(u64::MAX).map(UnsignedId::get),
+        Ok(u64::MAX)
+    );
+
+    assert_eq!(UserId::from_raw(-1), Err(InvalidId::Negative { value: -1 }));
+    let max = (1 << 45) - 1;
+    assert!(ReducedId::from_raw(max).is_ok());
+    assert_eq!(
+        ReducedId::from_raw(max + 1),
+        Err(InvalidId::ReservedBits {
+            value: 1 << 45,
+            max: max as u64,
+        })
+    );
+
+    // The trait method, for generic code, agrees with the inherent one.
+    for raw in [i64::MIN, -1, 0, 42, max, max + 1, i64::MAX] {
+        assert_eq!(<ReducedId as Id>::from_raw(raw), ReducedId::from_raw(raw));
+        assert_eq!(ReducedId::try_from(raw), ReducedId::from_raw(raw));
+    }
+}
+
+#[test]
+fn created_at_is_the_system_time_of_unix_millis() {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let id = UserId::from_raw(1_000 << 22).unwrap();
+    assert_eq!(
+        id.created_at(),
+        UNIX_EPOCH + Duration::from_millis(EPOCH_MILLIS + 1_000)
+    );
+}
+
+#[test]
+fn first_at_bounds_ids_by_creation_time() {
+    let at = |elapsed_millis, node, sequence| {
+        UserId::from_parts(Parts {
+            elapsed_millis,
+            node,
+            sequence,
+        })
+        .unwrap()
+    };
+    let bound = UserId::first_at(EPOCH_MILLIS + 1_000).unwrap();
+
+    assert_eq!(bound, at(1_000, 0, 0));
+    assert!(at(999, 1023, 4095) < bound);
+    assert_eq!(bound.unix_millis(), EPOCH_MILLIS + 1_000);
+
+    // Every ID comes at or after an instant before the epoch.
+    for early in [0, EPOCH_MILLIS - 1, EPOCH_MILLIS] {
+        assert_eq!(UserId::first_at(early).unwrap().get(), 0);
+    }
+
+    // The last millisecond has IDs, and nothing comes after it.
+    let last = EPOCH_MILLIS + (1 << 41) - 1;
+    assert_eq!(UserId::first_at(last), Some(at((1 << 41) - 1, 0, 0)));
+    assert_eq!(UserId::first_at(last + 1), None);
+    assert_eq!(UserId::first_at(u64::MAX), None);
+}
+
+#[test]
 fn zero_is_a_valid_id() {
     let zero = UserId::try_from(0_u64).unwrap();
     assert_eq!(

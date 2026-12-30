@@ -9,6 +9,7 @@ use core::marker::PhantomData;
 use core::num::ParseIntError;
 use core::str::FromStr;
 use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::format::{Format, Layout};
 use crate::generator::{self, GenerateError, Generator};
@@ -102,6 +103,29 @@ impl<I, R> Validated<I, R> {
     }
 }
 
+impl<I: Id<Repr = i64>> Validated<I, i64> {
+    /// Checks a raw value in a const context, where trait methods cannot run.
+    pub const fn from_raw(raw: i64) -> Result<Self, InvalidId> {
+        if raw < 0 {
+            return Err(InvalidId::Negative { value: raw });
+        }
+        match check_bits::<I>(raw as u64) {
+            Ok(_) => Ok(Self::new(raw)),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl<I: Id<Repr = u64>> Validated<I, u64> {
+    /// Checks a raw value in a const context, where trait methods cannot run.
+    pub const fn from_raw(raw: u64) -> Result<Self, InvalidId> {
+        match check_bits::<I>(raw) {
+            Ok(_) => Ok(Self::new(raw)),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 impl<I, R: Copy> Validated<I, R> {
     #[inline]
     pub const fn get(self) -> R {
@@ -173,7 +197,7 @@ impl<I, R: Default> Default for Validated<I, R> {
 ///     id.parts().sequence
 /// }
 ///
-/// let id = UserId::try_from(4_198_401_i64)?;
+/// let id = UserId::from_raw(4_198_401)?;
 /// assert_eq!(sequence_of(id), 1);
 /// # Ok::<(), typedflake::InvalidId>(())
 /// ```
@@ -208,6 +232,14 @@ pub trait Id:
 
     #[doc(hidden)]
     fn __default_generator_cell() -> &'static OnceLock<Generator<Self>>;
+
+    /// Builds an ID from its integer, the inverse of [`get`](Self::get).
+    ///
+    /// The integer type is known, so literals need no suffix. The inherent
+    /// method is also `const`.
+    fn from_raw(raw: Self::Repr) -> Result<Self, InvalidId> {
+        from_u64(raw.__checked_bits()?)
+    }
 
     /// Returns the stored integer.
     #[must_use]
@@ -307,6 +339,36 @@ pub trait Id:
         // Format validation rejects an epoch for which this could overflow.
         Self::__LAYOUT.epoch + self.parts().elapsed_millis
     }
+
+    /// Returns when the ID was created, to the millisecond.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the platform's `SystemTime` cannot represent the time. That
+    /// takes a format that reaches past the year 30000, which needs about 50
+    /// timestamp bits, on a platform with a limited range such as Windows.
+    #[must_use]
+    fn created_at(self) -> SystemTime {
+        UNIX_EPOCH + Duration::from_millis(self.unix_millis())
+    }
+
+    /// Returns the smallest ID that can be created at or after an instant, in
+    /// milliseconds since the Unix epoch.
+    ///
+    /// It is a bound for selecting IDs by creation time, not a generated ID.
+    /// IDs created from `start` up to, but not including, `end` are those in
+    /// `first_at(start)..first_at(end)`.
+    ///
+    /// An instant before the format's epoch gives the ID zero, since every ID
+    /// comes after it. Returns `None` for an instant past the format's last
+    /// timestamp, since no ID does.
+    #[must_use]
+    fn first_at(unix_millis: u64) -> Option<Self> {
+        let layout = Self::__LAYOUT;
+        let elapsed_millis = unix_millis.saturating_sub(layout.epoch);
+        (elapsed_millis <= layout.timestamp_max)
+            .then(|| from_valid_bits(elapsed_millis << layout.timestamp_shift))
+    }
 }
 
 /// Wraps bits already known to satisfy the format.
@@ -315,13 +377,18 @@ pub(crate) fn from_valid_bits<I: Id>(bits: u64) -> I {
     I::__from_validated(Validated::new(I::Repr::__from_bits(bits)))
 }
 
-#[doc(hidden)]
-pub fn from_u64<I: Id>(raw: u64) -> Result<I, InvalidId> {
+/// Rejects bits above those the format assigns.
+const fn check_bits<I: Id>(raw: u64) -> Result<u64, InvalidId> {
     let max = I::__LAYOUT.raw_max;
     if raw > max {
         return Err(InvalidId::ReservedBits { value: raw, max });
     }
-    Ok(from_valid_bits(raw))
+    Ok(raw)
+}
+
+#[doc(hidden)]
+pub fn from_u64<I: Id>(raw: u64) -> Result<I, InvalidId> {
+    check_bits::<I>(raw).map(from_valid_bits)
 }
 
 #[doc(hidden)]
@@ -332,7 +399,7 @@ pub fn from_i64<I: Id>(raw: i64) -> Result<I, InvalidId> {
 #[doc(hidden)]
 pub fn parse<I: Id>(text: &str) -> Result<I, ParseIdError> {
     let repr: I::Repr = text.parse().map_err(ParseIdError::Int)?;
-    Ok(from_u64(repr.__checked_bits()?)?)
+    Ok(I::from_raw(repr)?)
 }
 
 /// The timestamp, node, and sequence of an ID.

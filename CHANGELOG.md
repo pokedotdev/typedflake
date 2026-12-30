@@ -13,6 +13,9 @@ See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is 
 
 ### Added
 
+- `from_raw()`, a `const` constructor that takes the ID's integer without a literal suffix.
+- `created_at()`, the creation time as a `SystemTime`.
+- `first_at()`, the smallest ID at an instant, for selecting IDs by creation time.
 - `default_generator()` on every ID type, to check at startup that the default node fits it.
 - `Encoded` compares with `str`, orders, hashes like its text, and converts into `String`.
 - `FormatError::EpochTooLate`, for formats whose times could overflow.
@@ -24,6 +27,7 @@ See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is 
 - **Breaking:** `generator()` fails with `NodeError`. `GeneratorError` is removed, and `GenerateError::DefaultGenerator` is now `InvalidDefaultNode`.
 - **Breaking:** `GenerateError::Clock` is merged into `ClockBeforeEpoch`, which now reports `behind_millis`. `GenerateError` is `Copy` and comparable.
 - **Breaking:** `Id` requires `Debug`, `Display`, `FromStr`, `Ord`, `Hash`, `TryFrom<i64>`, and `TryFrom<u64>`, so generic code can use them without further bounds.
+- The minimum supported Rust version is 1.88, down from 1.99.
 
 ### Fixed
 

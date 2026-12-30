@@ -42,7 +42,9 @@ error[E0599]: no associated function or constant named `generate_async` found fo
 note: if you're trying to build a new `SerdeId` consider using one of the following associated functions:
       SerdeId::generate
       SerdeId::generate_blocking
+      SerdeId::from_raw
       SerdeId::from_parts
+      SerdeId::first_at
   --> tests/ui/fail_no_features/missing_features.rs:3:1
    |
  3 | #[typedflake(epoch = "2025-01-01")]

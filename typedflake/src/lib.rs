@@ -77,6 +77,7 @@ pub use typedflake_macros::{Postgres, Serde, SerdeEncoded, SqlxPostgres, TypedNo
 #[doc(hidden)]
 pub mod __private {
     pub use std::sync::OnceLock;
+    pub use std::time::SystemTime;
 
     pub use crate::format::{Layout, default_bits, format_error_message};
     pub use crate::id::{Validated, from_i64, from_u64, parse};

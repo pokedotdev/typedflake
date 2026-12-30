@@ -514,6 +514,16 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 <Self as #tf::Id>::generator(node)
             }
 
+            /// Builds an ID from its integer, the inverse of `get`.
+            pub const fn from_raw(
+                raw: #repr_ty,
+            ) -> ::core::result::Result<Self, #tf::InvalidId> {
+                match #tf::__private::Validated::<Self, #repr_ty>::from_raw(raw) {
+                    ::core::result::Result::Ok(value) => ::core::result::Result::Ok(Self(value)),
+                    ::core::result::Result::Err(error) => ::core::result::Result::Err(error),
+                }
+            }
+
             /// Returns the stored integer.
             #[inline]
             #[must_use]
@@ -541,6 +551,30 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             #[must_use]
             pub fn unix_millis(self) -> ::core::primitive::u64 {
                 <Self as #tf::Id>::unix_millis(self)
+            }
+
+            /// Returns when the ID was created, to the millisecond.
+            ///
+            /// # Panics
+            ///
+            /// Panics if the platform's `SystemTime` cannot represent the
+            /// time, which takes a format that reaches past the year 30000.
+            #[must_use]
+            pub fn created_at(self) -> #tf::__private::SystemTime {
+                <Self as #tf::Id>::created_at(self)
+            }
+
+            /// Returns the smallest ID that can be created at or after an
+            /// instant, in milliseconds since the Unix epoch.
+            ///
+            /// It is a bound for selecting IDs by creation time, not a
+            /// generated ID. Returns `None` for an instant past the format's
+            /// last timestamp.
+            #[must_use]
+            pub fn first_at(
+                unix_millis: ::core::primitive::u64,
+            ) -> ::core::option::Option<Self> {
+                <Self as #tf::Id>::first_at(unix_millis)
             }
         }
 
