@@ -95,11 +95,11 @@ pub mod __private {
     feature = "postgres",
     feature = "tokio",
 ))]
-#[doc = include_str!("../../README.md")]
+#[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
 #[cfg(doctest)]
-#[doc = include_str!("../../MIGRATION.md")]
+#[doc = include_str!("../MIGRATION.md")]
 struct MigrationDoctests;
 
 /// Rejections whose compiler output depends on whether the standard library's

@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/typedflake"
-readme = "../README.md"
+readme = "README.md"
 keywords = ["snowflake", "id-generator", "distributed", "unique-id", "newtype"]
 categories = ["data-structures", "algorithms", "concurrency"]
 
