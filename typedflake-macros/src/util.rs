@@ -1,7 +1,7 @@
 use proc_macro_crate::{FoundCrate, crate_name};
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{Data, DeriveInput, Field, Fields, Ident, Type};
+use syn::{Data, DeriveInput, Field, Fields, GenericArgument, Ident, PathArguments, Type};
 
 /// Path to the `typedflake` crate as the caller named it in its manifest.
 pub fn crate_path() -> TokenStream {
@@ -14,6 +14,17 @@ pub fn crate_path() -> TokenStream {
         // reaching it through a re-export has no better name to offer.
         Ok(FoundCrate::Itself) | Err(_) => quote!(::typedflake),
     }
+}
+
+/// Moves every token to `span`. For flat token streams, without groups.
+pub fn with_span(tokens: TokenStream, span: Span) -> TokenStream {
+    tokens
+        .into_iter()
+        .map(|mut token| {
+            token.set_span(span);
+            token
+        })
+        .collect()
 }
 
 /// Integer an ID is stored in.
@@ -47,8 +58,30 @@ pub fn primitive_name(ty: &Type) -> Option<String> {
     path.path.get_ident().map(Ident::to_string)
 }
 
-/// Returns the single field of an ID newtype and its integer type.
-pub fn id_field<'a>(input: &'a DeriveInput, macro_name: &str) -> syn::Result<(&'a Field, Repr)> {
+/// The single field of an ID newtype.
+pub struct IdField<'a> {
+    pub field: &'a Field,
+    /// Integer type as the declaration wrote it.
+    pub integer: &'a Type,
+    pub repr: Repr,
+}
+
+/// Integer type of an ID field. Derives below `#[typedflake]` see the field it
+/// generates, `Validated<Id, i64>`; everything else sees the integer itself.
+fn integer_type(ty: &Type) -> &Type {
+    if let Type::Path(path) = ty
+        && let Some(segment) = path.path.segments.last()
+        && segment.ident == "Validated"
+        && let PathArguments::AngleBracketed(arguments) = &segment.arguments
+        && let Some(GenericArgument::Type(integer)) = arguments.args.last()
+    {
+        return integer;
+    }
+    ty
+}
+
+/// Finds the single field of an ID newtype and its integer type.
+pub fn id_field<'a>(input: &'a DeriveInput, macro_name: &str) -> syn::Result<IdField<'a>> {
     let shape_error = |span: &dyn quote::ToTokens| {
         syn::Error::new_spanned(
             span,
@@ -77,10 +110,15 @@ pub fn id_field<'a>(input: &'a DeriveInput, macro_name: &str) -> syn::Result<(&'
         return Err(shape_error(&fields));
     };
 
-    let repr = match primitive_name(&field.ty).as_deref() {
+    let integer = integer_type(&field.ty);
+    let repr = match primitive_name(integer).as_deref() {
         Some("i64") => Repr::I64,
         Some("u64") => Repr::U64,
         _ => return Err(shape_error(&field.ty)),
     };
-    Ok((field, repr))
+    Ok(IdField {
+        field,
+        integer,
+        repr,
+    })
 }

@@ -1,10 +1,11 @@
 //! The `#[typedflake]` attribute.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::meta::ParseNestedMeta;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Expr, Lit, LitInt, LitStr, Path, Token, Type, Visibility};
 
 use crate::util::{self, Repr};
@@ -25,7 +26,7 @@ const OWNED_TRAITS: [&str; 10] = [
 
 pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
     let input: DeriveInput = syn::parse2(input)?;
-    let (field, repr) = util::id_field(&input, "`#[typedflake]`")?;
+    let util::IdField { field, repr, .. } = util::id_field(&input, "`#[typedflake]`")?;
 
     if !matches!(field.vis, Visibility::Inherited) {
         return Err(syn::Error::new_spanned(
@@ -411,6 +412,11 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         }
     });
 
+    // Spanned as the integer it wraps, so errors about the field point at it.
+    let field_span = Span::call_site().located_at(field_ty.span());
+    let field = quote_spanned!(field_span=> Validated<#name, #field_ty>);
+    let field_path = util::with_span(quote!(#tf::__private::), field_span);
+
     quote! {
         #(#attrs)*
         #[derive(
@@ -423,8 +429,9 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             ::core::hash::Hash,
         )]
         #[repr(transparent)]
-        // Integration derives inspect the field, so it stays as written.
-        #vis struct #name(#field_ty);
+        // Only the runtime can build the field from an integer, so code in the
+        // same module and unknown derives cannot skip validation either.
+        #vis struct #name(#field_path #field);
 
         // Validates the format against the integer and node type at the
         // declaration, instead of at the first use. Panicking here, not in a
@@ -447,12 +454,12 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             #[inline]
             fn get(self) -> #repr_ty {
-                self.0
+                self.0.get()
             }
 
             #[inline]
-            fn __from_repr(repr: #repr_ty) -> Self {
-                Self(repr)
+            fn __from_validated(value: #tf::__private::Validated<Self, #repr_ty>) -> Self {
+                Self(value)
             }
 
             fn __default_generator()
@@ -493,7 +500,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             /// Returns the stored integer.
             #[inline]
             pub const fn get(self) -> #repr_ty {
-                self.0
+                self.0.get()
             }
 
             /// Splits the ID into its timestamp, node, and sequence.
@@ -519,13 +526,13 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
         impl ::core::fmt::Debug for #name {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_tuple(::core::stringify!(#name)).field(&self.0).finish()
+                f.debug_tuple(::core::stringify!(#name)).field(&self.0.get()).finish()
             }
         }
 
         impl ::core::fmt::Display for #name {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                ::core::fmt::Display::fmt(&self.0, f)
+                ::core::fmt::Display::fmt(&self.0.get(), f)
             }
         }
 
@@ -556,7 +563,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         impl ::core::convert::From<#name> for #repr_ty {
             #[inline]
             fn from(id: #name) -> Self {
-                id.0
+                id.0.get()
             }
         }
 

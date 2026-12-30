@@ -2,7 +2,10 @@
 //!
 //! Everything here is pure: no global state, generators, or clock access.
 
+use core::cmp::Ordering;
 use core::fmt;
+use core::hash::{Hash, Hasher};
+use core::marker::PhantomData;
 use core::num::ParseIntError;
 use core::str::FromStr;
 use std::sync::OnceLock;
@@ -79,6 +82,80 @@ impl Repr for u64 {
     }
 }
 
+/// The integer inside an ID of type `I`, known to satisfy its format.
+///
+/// Declared ID types hold this instead of a bare integer. Only this crate can
+/// build one from a raw value, so nothing outside it, including code next to
+/// the declaration and derives this crate does not know about, can put an
+/// invalid integer in an ID. Being tied to `I` keeps the integer of one ID
+/// type out of another.
+///
+/// It must not implement traits that build it from outside data, such as
+/// Serde's `Deserialize`.
+#[doc(hidden)]
+#[repr(transparent)]
+pub struct Validated<I, R>(R, PhantomData<fn() -> I>);
+
+impl<I, R> Validated<I, R> {
+    const fn new(repr: R) -> Self {
+        Self(repr, PhantomData)
+    }
+}
+
+impl<I, R: Copy> Validated<I, R> {
+    #[inline]
+    pub const fn get(self) -> R {
+        self.0
+    }
+}
+
+// Written by hand because derives would also require the traits of `I`.
+impl<I, R: Copy> Clone for Validated<I, R> {
+    #[inline]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<I, R: Copy> Copy for Validated<I, R> {}
+
+impl<I, R: PartialEq> PartialEq for Validated<I, R> {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<I, R: Eq> Eq for Validated<I, R> {}
+
+impl<I, R: Ord> PartialOrd for Validated<I, R> {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<I, R: Ord> Ord for Validated<I, R> {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.cmp(&other.0)
+    }
+}
+
+impl<I, R: Hash> Hash for Validated<I, R> {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+/// Zero is valid in every format, so IDs can derive `Default`.
+impl<I, R: Default> Default for Validated<I, R> {
+    fn default() -> Self {
+        Self::new(R::default())
+    }
+}
+
 /// An ID type declared with [`#[typedflake]`](macro@crate::typedflake).
 ///
 /// The attribute implements this trait; it is not meant to be implemented by
@@ -114,7 +191,7 @@ pub trait Id: Copy + Send + Sync + 'static {
     const __LAYOUT: Layout = Layout::resolve::<Self::Repr, Self::Node>(Self::FORMAT);
 
     #[doc(hidden)]
-    fn __from_repr(repr: Self::Repr) -> Self;
+    fn __from_validated(value: Validated<Self, Self::Repr>) -> Self;
 
     #[doc(hidden)]
     fn __default_generator() -> &'static OnceLock<Generator<Self>>;
@@ -212,7 +289,7 @@ pub trait Id: Copy + Send + Sync + 'static {
 /// Wraps bits already known to satisfy the format.
 pub(crate) fn from_valid_bits<I: Id>(bits: u64) -> I {
     debug_assert!(bits <= I::__LAYOUT.raw_max);
-    I::__from_repr(I::Repr::__from_bits(bits))
+    I::__from_validated(Validated::new(I::Repr::__from_bits(bits)))
 }
 
 #[doc(hidden)]

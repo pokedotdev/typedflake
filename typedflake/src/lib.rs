@@ -75,7 +75,7 @@ pub mod __private {
     pub use std::sync::OnceLock;
 
     pub use crate::format::{Layout, default_bits, format_error_message};
-    pub use crate::id::{from_i64, from_u64, parse};
+    pub use crate::id::{Validated, from_i64, from_u64, parse};
     pub use crate::node::pack_field;
 
     #[cfg(feature = "postgres")]
@@ -131,6 +131,48 @@ struct MigrationDoctests;
 ///
 /// #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::new("abca"))]
 /// struct LinkId(i64);
+/// ```
+///
+/// Code next to the declaration cannot skip validation, neither by building
+/// the ID directly nor by assigning its field:
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
+///
+/// let id = UserId(-1);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
+///
+/// let mut id = UserId::try_from(1_i64).unwrap();
+/// id.0 = -1;
+/// ```
+///
+/// Neither can a derive that `#[typedflake]` does not recognize, whether it is
+/// renamed or placed above the attribute:
+///
+/// ```compile_fail,E0277
+/// use serde::Deserialize as Renamed;
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// #[derive(Renamed)]
+/// struct UserId(i64);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[derive(serde::Deserialize)]
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
 /// ```
 ///
 /// The same declarations compile once corrected:

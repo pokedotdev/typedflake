@@ -22,10 +22,10 @@ fn require_feature(enabled: bool, derive: &str, feature: &str) -> syn::Result<()
 /// PostgreSQL has no unsigned 64-bit integer, and a full-width `u64` is never
 /// stored as a negative `BIGINT`.
 fn require_signed(input: &DeriveInput, derive: &str) -> syn::Result<()> {
-    let (field, repr) = util::id_field(input, &format!("`typedflake::{derive}`"))?;
-    if repr == Repr::U64 {
+    let id = util::id_field(input, &format!("`typedflake::{derive}`"))?;
+    if id.repr == Repr::U64 {
         return Err(syn::Error::new_spanned(
-            &field.ty,
+            id.integer,
             format!(
                 "`typedflake::{derive}` supports only `i64` IDs; PostgreSQL `BIGINT` cannot \
                  hold every `u64`"
