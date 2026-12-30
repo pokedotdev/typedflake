@@ -194,7 +194,7 @@ pub trait Id: Copy + Send + Sync + 'static {
     fn __from_validated(value: Validated<Self, Self::Repr>) -> Self;
 
     #[doc(hidden)]
-    fn __default_generator() -> &'static OnceLock<Generator<Self>>;
+    fn __default_generator_cell() -> &'static OnceLock<Generator<Self>>;
 
     /// Returns the stored integer.
     fn get(self) -> Self::Repr;
@@ -204,24 +204,35 @@ pub trait Id: Copy + Send + Sync + 'static {
     /// Returns immediately. If this millisecond's sequence is used up it
     /// returns [`GenerateError::SequenceExhausted`] instead of waiting.
     fn generate() -> Result<Self, GenerateError> {
-        generator::default_generator::<Self>()?.generate()
+        Self::default_generator()?.generate()
     }
 
     /// Like [`generate`](Self::generate), but blocks the thread while it
     /// waits for sequence capacity.
     fn generate_blocking() -> Result<Self, GenerateError> {
-        generator::default_generator::<Self>()?.generate_blocking()
+        Self::default_generator()?.generate_blocking()
     }
 
     /// Like [`generate`](Self::generate), but waits for sequence capacity on a
     /// Tokio timer.
     #[cfg(feature = "tokio")]
     fn generate_async() -> impl Future<Output = Result<Self, GenerateError>> + Send {
-        async {
-            generator::default_generator::<Self>()?
-                .generate_async()
-                .await
-        }
+        async { Self::default_generator()?.generate_async().await }
+    }
+
+    /// Returns the generator behind [`generate`](Self::generate), which uses
+    /// the node installed by [`init`](crate::init).
+    ///
+    /// A plain node number is only checked against an ID's format when that ID
+    /// first needs it. Calling this during startup finds a node that does not
+    /// fit before the first ID is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GenerateError::NotInitialized`] or
+    /// [`GenerateError::DefaultGenerator`], never a clock or sequence error.
+    fn default_generator() -> Result<&'static Generator<Self>, GenerateError> {
+        generator::default_generator::<Self>()
     }
 
     /// Returns a generator for an explicit node, without global

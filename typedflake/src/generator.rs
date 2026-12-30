@@ -133,7 +133,7 @@ impl<I: Id> fmt::Debug for Generator<I> {
 /// default node of its type on first use. A failure leaves it unresolved, so
 /// generating before [`init`](crate::init) does not freeze anything.
 pub(crate) fn default_generator<I: Id>() -> Result<&'static Generator<I>, GenerateError> {
-    let cell = I::__default_generator();
+    let cell = I::__default_generator_cell();
     if let Some(generator) = cell.get() {
         return Ok(generator);
     }

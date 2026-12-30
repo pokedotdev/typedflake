@@ -50,7 +50,9 @@ static DEFAULTS: Mutex<Option<Defaults>> = Mutex::new(None);
 /// ```
 ///
 /// A plain `u32` has no width of its own, so its range is checked by each ID
-/// type the first time it generates. A typed node is checked here.
+/// type the first time it generates. Call
+/// [`Id::default_generator`](crate::Id::default_generator) after this to check
+/// it during startup. A typed node is checked here.
 ///
 /// # Errors
 ///

@@ -468,7 +468,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 Self(value)
             }
 
-            fn __default_generator()
+            fn __default_generator_cell()
             -> &'static #tf::__private::OnceLock<#tf::Generator<Self>> {
                 static DEFAULT: #tf::__private::OnceLock<#tf::Generator<#name>> =
                     #tf::__private::OnceLock::new();
@@ -492,6 +492,16 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             }
 
             #generate_async
+
+            /// Returns the generator behind `generate`, which uses the node
+            /// installed by `typedflake::init`.
+            ///
+            /// Call it during startup to find a node that does not fit this
+            /// ID's format before the first ID is needed.
+            pub fn default_generator()
+            -> ::core::result::Result<&'static #tf::Generator<Self>, #tf::GenerateError> {
+                <Self as #tf::Id>::default_generator()
+            }
 
             /// Returns a generator for an explicit node, without global
             /// initialization.
