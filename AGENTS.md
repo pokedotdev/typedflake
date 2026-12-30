@@ -6,6 +6,7 @@ TypedFlake generates Snowflake-style IDs where each kind of ID is its own type. 
 - `typedflake-macros/`: `#[typedflake]`, `TypedNode`, and the integration derives.
 - `examples/axum-sqlx/`: example application, not published.
 - `tests/renamed-dependency/`: checks generated paths under a renamed dependency, not published.
+- `tests/sqlx-0-9/`: runs `typedflake/tests/sqlx_postgres.rs` against SQLx 0.9, not published. It needs Rust 1.94, so exclude it when testing the MSRV.
 
 ## Commands
 
@@ -44,7 +45,7 @@ Runtime modules in `typedflake/src/`:
 - `clock.rs`: wall-clock access, with a thread-local mock for unit tests.
 - `integrations/`: shared code for the integration derives, each behind its Cargo feature.
 
-Macros only parse, report syntax errors, and forward to the runtime through `::typedflake::__private`. Behavior belongs in the runtime.
+Macros only parse, report syntax errors, and forward to the runtime through `::typedflake::__private`. Behavior belongs in the runtime. The exception is `SqlxPostgres`, which names the caller's own `sqlx`: the same expansion compiles with every supported version, so the runtime does not depend on SQLx.
 
 ## Design rules
 

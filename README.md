@@ -379,7 +379,7 @@ Each integration is a Cargo feature plus a derive on the IDs that need it:
 | --- | --- | --- |
 | `typedflake::Serde` | `serde` | Serde, as the decimal number |
 | `typedflake::SerdeEncoded` | `serde` | Serde, as the [encoded text](#encoding-ids-as-text) |
-| `typedflake::SqlxPostgres` | `sqlx-postgres` | SQLx 0.8 with PostgreSQL |
+| `typedflake::SqlxPostgres` | `sqlx-postgres` | SQLx 0.8 or 0.9 with PostgreSQL |
 | `typedflake::Postgres` | `postgres` | `postgres-types` 0.2 (`tokio-postgres`, `postgres`) |
 
 The `tokio` feature adds `generate_async`.
@@ -473,6 +473,8 @@ async fn create_user(pool: &sqlx::PgPool, name: &str) -> Result<User, Box<dyn st
     Ok(user)
 }
 ```
+
+The derive uses the `sqlx` in your own `Cargo.toml`, 0.8 or 0.9, so enable its `postgres` feature there. SQLx 0.9 needs Rust 1.94 or later.
 
 IDs are stored as `BIGINT`. With the `query!` macros, use SQLx's usual type override: `id AS "id: UserId"`.
 

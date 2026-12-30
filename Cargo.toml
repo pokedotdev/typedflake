@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["typedflake", "typedflake-macros", "tests/renamed-dependency", "examples/axum-sqlx"]
+members = ["typedflake", "typedflake-macros", "tests/renamed-dependency", "tests/sqlx-0-9", "examples/axum-sqlx"]
 
 [workspace.package]
 version = "0.3.0"

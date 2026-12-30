@@ -1,3 +1,17 @@
+# Migrating from 0.3 to 0.4
+
+The format of IDs is the same, so stored IDs are unaffected.
+
+`typedflake::SqlxPostgres` now uses the `sqlx` that your own crate depends on, either 0.8 or 0.9. Each crate that uses the derive needs `sqlx` in its `Cargo.toml`, with the `postgres` feature:
+
+```toml
+[dependencies]
+sqlx = { version = "0.9", features = ["postgres"] }
+typedflake = { version = "0.4", features = ["sqlx-postgres"] }
+```
+
+Before, `typedflake` enabled that feature for you. Moving to SQLx 0.9 needs no change to your ID types.
+
 # Migrating from 0.2 to 0.3
 
 The format of IDs is the same, so stored IDs are unaffected.

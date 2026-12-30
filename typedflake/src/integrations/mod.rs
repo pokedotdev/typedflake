@@ -6,5 +6,3 @@
 pub mod postgres;
 #[cfg(feature = "serde")]
 pub mod serde;
-#[cfg(feature = "sqlx-postgres")]
-pub mod sqlx_postgres;

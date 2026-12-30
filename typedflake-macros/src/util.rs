@@ -1,4 +1,4 @@
-use proc_macro_crate::{FoundCrate, crate_name};
+use proc_macro_crate::{Error, FoundCrate, crate_name};
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Data, DeriveInput, Field, Fields, GenericArgument, Ident, PathArguments, Type};
@@ -13,6 +13,24 @@ pub fn crate_path() -> TokenStream {
         // `typedflake` declares `extern crate self as typedflake`, and a crate
         // reaching it through a re-export has no better name to offer.
         Ok(FoundCrate::Itself) | Err(_) => quote!(::typedflake),
+    }
+}
+
+/// Path to the caller's own `sqlx` crate, as its manifest names it.
+pub fn sqlx_path() -> syn::Result<TokenStream> {
+    match crate_name("sqlx") {
+        Ok(FoundCrate::Name(name)) => {
+            let ident = Ident::new(&name, Span::call_site());
+            Ok(quote!(::#ident))
+        }
+        Err(Error::CrateNotFound { .. }) => Err(syn::Error::new(
+            Span::call_site(),
+            "`typedflake::SqlxPostgres` uses your crate's own `sqlx`; add `sqlx` with its \
+             `postgres` feature to your dependencies",
+        )),
+        // Without a readable manifest, as in builds that do not use Cargo, the
+        // usual name is the best guess.
+        Ok(FoundCrate::Itself) | Err(_) => Ok(quote!(::sqlx)),
     }
 }
 

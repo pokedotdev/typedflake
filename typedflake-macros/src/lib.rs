@@ -109,7 +109,9 @@ pub fn derive_serde_encoded(input: TokenStream) -> TokenStream {
 /// Implements SQLx's PostgreSQL `Type`, `Encode`, `Decode`, and array support
 /// for an `i64` ID type, stored as `BIGINT`.
 ///
-/// Decoding validates the value. Requires the `sqlx-postgres` feature.
+/// Works with the SQLx 0.8 or 0.9 that your crate depends on, which needs its
+/// `postgres` feature. Decoding validates the value. Requires the
+/// `sqlx-postgres` feature.
 #[proc_macro_derive(SqlxPostgres)]
 pub fn derive_sqlx_postgres(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

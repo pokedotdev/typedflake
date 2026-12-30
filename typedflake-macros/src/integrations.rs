@@ -83,6 +83,10 @@ fn serde_impls(
     })
 }
 
+/// Unlike the other derives, this one names the caller's own `sqlx` and keeps
+/// its code here. The PostgreSQL side of SQLx's traits is the same in every
+/// supported version, so one expansion serves them all, and the runtime does
+/// not have to depend on each version.
 pub fn sqlx_postgres(input: &DeriveInput) -> syn::Result<TokenStream> {
     require_feature(
         cfg!(feature = "sqlx-postgres"),
@@ -91,41 +95,48 @@ pub fn sqlx_postgres(input: &DeriveInput) -> syn::Result<TokenStream> {
     )?;
     require_signed(input, "SqlxPostgres")?;
 
-    let tf = util::crate_path();
-    let sqlx = quote!(#tf::__private::sqlx_postgres);
+    let sqlx = util::sqlx_path()?;
+    let pg = quote!(#sqlx::postgres);
+    let db = quote!(#pg::Postgres);
+    let i64 = quote!(::core::primitive::i64);
+    let result = quote!(::core::result::Result);
+    let error = quote!(#sqlx::error::BoxDynError);
     let name = &input.ident;
 
     Ok(quote! {
-        impl #sqlx::Type<#sqlx::Postgres> for #name {
-            fn type_info() -> #sqlx::PgTypeInfo {
-                #sqlx::type_info()
+        impl #sqlx::Type<#db> for #name {
+            fn type_info() -> #pg::PgTypeInfo {
+                <#i64 as #sqlx::Type<#db>>::type_info()
             }
 
-            fn compatible(ty: &#sqlx::PgTypeInfo) -> ::core::primitive::bool {
-                #sqlx::compatible(ty)
-            }
-        }
-
-        impl #sqlx::PgHasArrayType for #name {
-            fn array_type_info() -> #sqlx::PgTypeInfo {
-                #sqlx::array_type_info()
+            fn compatible(ty: &#pg::PgTypeInfo) -> ::core::primitive::bool {
+                <#i64 as #sqlx::Type<#db>>::compatible(ty)
             }
         }
 
-        impl<'q> #sqlx::Encode<'q, #sqlx::Postgres> for #name {
+        impl #pg::PgHasArrayType for #name {
+            fn array_type_info() -> #pg::PgTypeInfo {
+                <#i64 as #pg::PgHasArrayType>::array_type_info()
+            }
+        }
+
+        impl<'q> #sqlx::Encode<'q, #db> for #name {
             fn encode_by_ref(
                 &self,
-                buffer: &mut #sqlx::PgArgumentBuffer,
-            ) -> ::core::result::Result<#sqlx::IsNull, #sqlx::BoxDynError> {
-                #sqlx::encode(self, buffer)
+                buffer: &mut #pg::PgArgumentBuffer,
+            ) -> #result<#sqlx::encode::IsNull, #error> {
+                <#i64 as #sqlx::Encode<'q, #db>>::encode_by_ref(&self.get(), buffer)
             }
         }
 
-        impl<'r> #sqlx::Decode<'r, #sqlx::Postgres> for #name {
-            fn decode(
-                value: #sqlx::PgValueRef<'r>,
-            ) -> ::core::result::Result<Self, #sqlx::BoxDynError> {
-                #sqlx::decode(value)
+        // Decodes through ID validation, so a negative or out-of-range `BIGINT`
+        // is an error instead of an invalid ID.
+        impl<'r> #sqlx::Decode<'r, #db> for #name {
+            fn decode(value: #pg::PgValueRef<'r>) -> #result<Self, #error> {
+                let raw = <#i64 as #sqlx::Decode<'r, #db>>::decode(value)?;
+                ::core::result::Result::Ok(
+                    <Self as ::core::convert::TryFrom<#i64>>::try_from(raw)?
+                )
             }
         }
     })

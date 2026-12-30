@@ -61,6 +61,8 @@ jobs:
           # The minimum supported version.
           - rust: "1.88"
             skip_ui: "1"
+            # SQLx 0.9 needs Rust 1.94.
+            exclude: --exclude sqlx-0-9
           # Compile-fail expectations are pinned to this version's diagnostics.
           - rust: "1.99"
             skip_ui: ""
@@ -96,13 +98,13 @@ jobs:
           key: ${{ matrix.rust }}
 
       - name: Run tests (all features)
-        run: cargo test --workspace --all-targets --all-features
+        run: cargo test --workspace --all-targets --all-features ${{ matrix.exclude }}
 
       - name: Run tests (no features)
         run: cargo test -p typedflake --all-targets
 
       - name: Run doctests
-        run: cargo test --workspace --doc --all-features
+        run: cargo test --workspace --doc --all-features ${{ matrix.exclude }}
 
       - name: Build examples
-        run: cargo build --workspace --examples --all-features
+        run: cargo build --workspace --examples --all-features ${{ matrix.exclude }}
