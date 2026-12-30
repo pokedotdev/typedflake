@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+## [0.3.0](https://github.com/pokedotdev/typedflake/compare/v0.2.0...v0.3.0) - 2026-12-30
+
 See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is unchanged.
 
 ### Added
