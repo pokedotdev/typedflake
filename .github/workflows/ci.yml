@@ -58,7 +58,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Compile-fail expectations are pinned to the MSRV's diagnostics.
+          # The minimum supported version.
+          - rust: "1.88"
+            skip_ui: "1"
+          # Compile-fail expectations are pinned to this version's diagnostics.
           - rust: "1.99"
             skip_ui: ""
           - rust: stable

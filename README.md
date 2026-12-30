@@ -250,7 +250,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // To and from integers.
     let raw: i64 = id.get();
     let raw: i64 = id.into();
-    let restored = UserId::try_from(raw)?;
+    let restored = UserId::from_raw(raw)?;
+    let restored = UserId::try_from(raw)?; // Also from the other integer type.
 
     // To and from strings.
     let text = id.to_string();
@@ -261,8 +262,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{} {} {}", parts.elapsed_millis, parts.node, parts.sequence);
     let rebuilt = UserId::from_parts(parts)?;
 
-    // When it was created, as Unix milliseconds.
-    let created_at: u64 = id.unix_millis();
+    // When it was created.
+    let created_at: std::time::SystemTime = id.created_at();
+    let unix_millis: u64 = id.unix_millis();
 
     assert!(restored == id && parsed == id && rebuilt == id);
     Ok(())
@@ -270,6 +272,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Converting from an integer or a string checks that the value is a valid ID for that type, so it returns a `Result`.
+
+### Fixed IDs
+
+`from_raw` is a `const fn`, so a known ID can be a constant, checked at compile time:
+
+```rust
+use typedflake::typedflake;
+
+#[typedflake(epoch = "2025-01-01")]
+pub struct UserId(i64);
+
+pub const SYSTEM_USER: UserId = match UserId::from_raw(1) {
+    Ok(id) => id,
+    Err(_) => panic!("not a valid UserId"),
+};
+```
+
+### Selecting by creation time
+
+IDs sort by time, so a range of IDs is a range of time and needs no extra column or index. `first_at` gives the smallest ID possible at an instant, in Unix milliseconds:
+
+```rust
+use typedflake::typedflake;
+
+#[typedflake(epoch = "2025-01-01")]
+pub struct UserId(i64);
+
+/// For `WHERE id >= $1 AND id < $2`.
+fn january_2026() -> Option<(UserId, UserId)> {
+    let start = UserId::first_at(1_767_225_600_000)?;
+    let end = UserId::first_at(1_769_904_000_000)?;
+    Some((start, end))
+}
+```
+
+An instant before the epoch gives the ID zero, and one past the last timestamp gives `None`. Use the result only as a bound: it is not a new ID.
+
+### Generic code
 
 To write code that is generic over ID types, use the `typedflake::Id` trait.
 

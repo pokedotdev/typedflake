@@ -95,6 +95,10 @@ fn simple() -> Result<(), Box<dyn std::error::Error>> {
     let _rebuilt = UserId::from_parts(parts)?;
     let _unix_millis: u64 = user_id.unix_millis();
 
+    let _created_at: std::time::SystemTime = user_id.created_at();
+    let _bound: Option<UserId> = UserId::first_at(0);
+    let _raw = UserId::from_raw(42)?;
+
     let _event = EventId::try_from(u64::MAX)?;
     let _invoice = InvoiceId::try_from(1_i64)?;
     let _inline = InlineId::try_from(1_i64)?;
