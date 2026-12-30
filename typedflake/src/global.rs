@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::generator::GenerateError;
-use crate::node::{Node, NodeError};
+use crate::node::{self, Node, NodeError};
 
 /// One default per node type. Keeping the node value under its own type means
 /// an ID can only receive a node of its declared type, not merely one of the
@@ -59,7 +59,7 @@ static DEFAULTS: Mutex<Option<Defaults>> = Mutex::new(None);
 /// `let _ = typedflake::init(0);`.
 pub fn init<N: Node>(node: N) -> Result<(), InitError> {
     if let Some(bits) = N::BITS {
-        node.pack(bits).map_err(InitError::InvalidNode)?;
+        node::pack_checked(node, bits).map_err(InitError::InvalidNode)?;
     }
 
     // The map is never left half-updated, so a poisoned lock is still valid.

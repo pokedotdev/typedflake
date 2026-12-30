@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 
 use crate::format::{Format, Layout};
 use crate::generator::{self, GenerateError, Generator, GeneratorError};
-use crate::node::{Node, NodeError};
+use crate::node::{self, Node, NodeError};
 
 mod sealed {
     pub trait Sealed {}
@@ -264,7 +264,7 @@ pub trait Id: Copy + Send + Sync + 'static {
                 max: layout.sequence_max,
             });
         }
-        let node = parts.node.pack(layout.node_bits)?;
+        let node = node::pack_checked(parts.node, layout.node_bits)?;
 
         Ok(from_valid_bits(
             (parts.elapsed_millis << layout.timestamp_shift)

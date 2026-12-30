@@ -9,7 +9,7 @@ use std::time::SystemTimeError;
 use crate::clock;
 use crate::global;
 use crate::id::{self, Id};
-use crate::node::{Node, NodeError};
+use crate::node::{self, Node, NodeError};
 use crate::state::{self, State};
 
 /// Generates IDs of type `I` for one node.
@@ -42,9 +42,8 @@ pub struct Generator<I: Id> {
 impl<I: Id> Generator<I> {
     pub(crate) fn new(node: I::Node) -> Result<Self, GeneratorError> {
         let layout = I::__LAYOUT;
-        let packed = node
-            .pack(layout.node_bits)
-            .map_err(GeneratorError::InvalidNode)?;
+        let packed =
+            node::pack_checked(node, layout.node_bits).map_err(GeneratorError::InvalidNode)?;
 
         Ok(Self {
             state: state::shared::<I>(packed),
