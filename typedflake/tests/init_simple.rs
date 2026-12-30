@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::thread;
 
-use typedflake::{GenerateError, GeneratorError, InitError, NodeError, TypedNode, typedflake};
+use typedflake::{GenerateError, InitError, NodeError, TypedNode, typedflake};
 
 #[derive(Debug, Clone, Copy, TypedNode)]
 pub struct AppNode {
@@ -66,7 +66,7 @@ fn plain_node_default_lifecycle() {
     assert!(first < UserId::generate_blocking().unwrap());
     assert!(matches!(
         NarrowId::default_generator(),
-        Err(GenerateError::DefaultGenerator(_))
+        Err(GenerateError::InvalidDefaultNode(_))
     ));
 
     // Every plain-node ID type picks up the default.
@@ -75,11 +75,12 @@ fn plain_node_default_lifecycle() {
     assert_eq!(UserId::generate_blocking().unwrap().parts().node, 17);
 
     // A default that does not fit one ID's node width fails only for that ID.
-    assert!(matches!(
+    assert_eq!(
         NarrowId::generate(),
-        Err(GenerateError::DefaultGenerator(GeneratorError::InvalidNode(error)))
-            if error == NodeError::new("node", 17, 7)
-    ));
+        Err(GenerateError::InvalidDefaultNode(NodeError::new(
+            "node", 17, 7
+        )))
+    );
 
     // A typed-node ID never uses the plain default, even at the same width.
     // It reports which node type is missing and still works explicitly.

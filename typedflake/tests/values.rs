@@ -3,8 +3,7 @@
 use std::collections::HashSet;
 
 use typedflake::{
-    BitLayout, Epoch, Format, Id, InvalidId, NodeError, ParseIdError, Parts, TimestampError,
-    TypedNode, typedflake,
+    BitLayout, Epoch, Format, Id, InvalidId, NodeError, ParseIdError, Parts, TypedNode, typedflake,
 };
 
 const EPOCH_MILLIS: u64 = 1_735_689_600_000;
@@ -223,7 +222,7 @@ fn parts_decode_and_rebuild_simple_node_ids() {
         }
     );
     assert_eq!(UserId::from_parts(parts), Ok(id));
-    assert_eq!(id.unix_millis(), Ok(EPOCH_MILLIS + 1_000));
+    assert_eq!(id.unix_millis(), EPOCH_MILLIS + 1_000);
 }
 
 #[test]
@@ -319,9 +318,9 @@ fn zero_node_bits_accept_only_node_zero() {
 }
 
 #[test]
-fn absolute_timestamp_overflow_is_checked() {
-    const LATE: Format = Format {
-        epoch: Epoch::new(u64::MAX - 10),
+fn the_latest_possible_epoch_still_has_exact_times() {
+    const LATEST: Format = Format {
+        epoch: Epoch::new(u64::MAX - ((1 << 42) - 1)),
         bits: BitLayout {
             timestamp: 42,
             node: 10,
@@ -329,16 +328,10 @@ fn absolute_timestamp_overflow_is_checked() {
         },
     };
 
-    #[typedflake(format = LATE)]
+    #[typedflake(format = LATEST)]
     struct LateId(u64);
 
-    let fits = LateId::try_from(10_u64 << 22).unwrap();
-    assert_eq!(fits.unix_millis(), Ok(u64::MAX));
-
-    let overflows = LateId::try_from(11_u64 << 22).unwrap();
-    let error: TimestampError = overflows.unix_millis().unwrap_err();
-    assert_eq!(error.epoch_unix_millis, u64::MAX - 10);
-    assert_eq!(error.elapsed_millis, 11);
+    assert_eq!(LateId::try_from(u64::MAX).unwrap().unix_millis(), u64::MAX);
 }
 
 #[test]
@@ -352,13 +345,16 @@ fn zero_is_a_valid_id() {
             sequence: 0,
         }
     );
-    assert_eq!(zero.unix_millis(), Ok(EPOCH_MILLIS));
+    assert_eq!(zero.unix_millis(), EPOCH_MILLIS);
 }
 
 #[test]
 fn id_trait_supports_generic_code() {
-    fn round_trip<I: Id + PartialEq + std::fmt::Debug>(id: I) {
-        assert_eq!(I::from_parts(id.parts()).unwrap(), id);
+    fn round_trip<I: Id>(id: I) {
+        assert_eq!(I::from_parts(id.parts()), Ok(id));
+        assert_eq!(id.to_string().parse(), Ok(id));
+        assert!(HashSet::from([id]).contains(&id));
+        assert!(id <= id.max(id));
     }
 
     fn node_bits<I: Id>() -> u8 {
@@ -418,7 +414,7 @@ mod legacy {
                     sequence,
                 }
             );
-            assert_eq!(id.unix_millis(), Ok(EPOCH_MILLIS + timestamp));
+            assert_eq!(id.unix_millis(), EPOCH_MILLIS + timestamp);
         }
     }
 

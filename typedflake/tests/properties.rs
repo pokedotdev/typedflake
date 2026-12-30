@@ -53,11 +53,9 @@ fn raw_max<I: Id>() -> u64 {
 /// Checks every pure operation on one ID type for an arbitrary `u64`.
 fn check<I>(seed: u64) -> Result<(), TestCaseError>
 where
-    I: Id + TryFrom<u64, Error = InvalidId> + TryFrom<i64, Error = InvalidId>,
-    I: std::fmt::Debug + std::fmt::Display + std::str::FromStr + PartialEq + Ord,
+    I: Id,
     I::Node: std::fmt::Debug + PartialEq,
     I::Repr: Into<i128>,
-    <I as std::str::FromStr>::Err: std::fmt::Debug,
 {
     let max = raw_max::<I>();
 

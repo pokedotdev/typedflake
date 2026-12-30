@@ -92,6 +92,7 @@ pub struct NodeError {
 
 impl NodeError {
     /// Creates an error for a field whose value exceeds its limit.
+    #[must_use]
     pub const fn new(field: &'static str, value: u64, max: u64) -> Self {
         Self { field, value, max }
     }

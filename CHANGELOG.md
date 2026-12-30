@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+See [MIGRATION.md](MIGRATION.md) for how to move from 0.2. The format of IDs is unchanged.
+
+### Added
+
+- `default_generator()` on every ID type, to check at startup that the default node fits it.
+- `Encoded` compares with `str`, orders, hashes like its text, and converts into `String`.
+- `FormatError::EpochTooLate`, for formats whose times could overflow.
+
+### Changed
+
+- **Breaking:** clock rollbacks of up to 10 ms no longer fail. Generation continues from the last timestamp.
+- **Breaking:** `unix_millis()` returns a plain `u64`. `TimestampError` is removed.
+- **Breaking:** `generator()` fails with `NodeError`. `GeneratorError` is removed, and `GenerateError::DefaultGenerator` is now `InvalidDefaultNode`.
+- **Breaking:** `GenerateError::Clock` is merged into `ClockBeforeEpoch`, which now reports `behind_millis`. `GenerateError` is `Copy` and comparable.
+- **Breaking:** `Id` requires `Debug`, `Display`, `FromStr`, `Ord`, `Hash`, `TryFrom<i64>`, and `TryFrom<u64>`, so generic code can use them without further bounds.
+
+### Fixed
+
+- **Breaking:** IDs could be built without validation from the declaring module, or by derives that were renamed or placed above `#[typedflake]`.
+- **Breaking:** attributes on the field of an ID are an error instead of being dropped.
+- A handwritten `Node` that packs more bits than the format reserves is an error. It corrupted IDs and could repeat them.
+- Declarations compile next to types named `str` or `u64`.
+- Published crates include the license.
+
 ## [0.2.0](https://github.com/pokedotdev/typedflake/compare/v0.1.3...v0.2.0) - 2026-10-04
 
 A redesign of the whole interface. See [MIGRATION.md](MIGRATION.md) for how to

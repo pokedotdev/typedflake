@@ -1,3 +1,20 @@
+# Migrating from 0.2 to 0.3
+
+The format of IDs is the same, so stored IDs are unaffected.
+
+| 0.2 | 0.3 |
+| --- | --- |
+| `id.unix_millis()?` | `id.unix_millis()`; a format whose times could overflow is a compile error, and `TimestampError` is gone |
+| `UserId::generator(node)` fails with `GeneratorError::InvalidNode(error)` | Fails with `NodeError` directly |
+| `GenerateError::DefaultGenerator(GeneratorError::InvalidNode(error))` | `GenerateError::InvalidDefaultNode(error)` |
+| `GenerateError::Clock(_)` | `GenerateError::ClockBeforeEpoch { behind_millis }` |
+| `ClockBeforeEpoch { now_unix_millis, epoch_unix_millis }` | `ClockBeforeEpoch { behind_millis }` |
+| `GenerateError::ClockRollback` for any step back | Only for more than 10 ms; smaller steps continue from the last timestamp |
+| `UserId(raw)` and `id.0` in the declaring module | `UserId::try_from(raw)` and `id.get()` |
+| Attributes on the field of an ID were ignored | A compile error; put them on the struct |
+
+Third-party derives that need the integer inside the ID, such as schema generators, no longer compile on ID types, because they could skip validation. Implement those traits by hand with `get()` and `try_from()`.
+
 # Migrating from 0.1 to 0.2
 
 0.2 is a redesign. IDs declared one way in 0.1 must be declared again in 0.2, but **IDs already stored keep their values and meaning** if you follow the [format section](#keep-reading-existing-ids) below.

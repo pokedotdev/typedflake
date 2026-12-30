@@ -4,7 +4,6 @@ use core::fmt;
 use core::marker::PhantomData;
 use std::sync::Arc;
 use std::thread;
-use std::time::SystemTimeError;
 
 use crate::clock;
 use crate::global;
@@ -40,10 +39,9 @@ pub struct Generator<I: Id> {
 }
 
 impl<I: Id> Generator<I> {
-    pub(crate) fn new(node: I::Node) -> Result<Self, GeneratorError> {
+    pub(crate) fn new(node: I::Node) -> Result<Self, NodeError> {
         let layout = I::__LAYOUT;
-        let packed =
-            node::pack_checked(node, layout.node_bits).map_err(GeneratorError::InvalidNode)?;
+        let packed = node::pack_checked(node, layout.node_bits)?;
 
         Ok(Self {
             state: state::shared::<I>(packed),
@@ -53,6 +51,7 @@ impl<I: Id> Generator<I> {
     }
 
     /// Returns the node this generator issues IDs for.
+    #[must_use]
     pub fn node(&self) -> I::Node {
         let layout = I::__LAYOUT;
         I::Node::unpack(self.node >> layout.node_shift, layout.node_bits)
@@ -65,13 +64,8 @@ impl<I: Id> Generator<I> {
     pub fn generate(&self) -> Result<I, GenerateError> {
         let layout = I::__LAYOUT;
         let (timestamp, sequence) = self.state.next(&layout, || {
-            let now_unix_millis = clock::unix_millis().map_err(GenerateError::Clock)?;
-            now_unix_millis
-                .checked_sub(layout.epoch)
-                .ok_or(GenerateError::ClockBeforeEpoch {
-                    now_unix_millis,
-                    epoch_unix_millis: layout.epoch,
-                })
+            clock::millis_since(layout.epoch)
+                .map_err(|behind_millis| GenerateError::ClockBeforeEpoch { behind_millis })
         })?;
         Ok(id::from_valid_bits(
             (timestamp << layout.timestamp_shift) | self.node | sequence,
@@ -141,36 +135,12 @@ pub(crate) fn default_generator<I: Id>() -> Result<&'static Generator<I>, Genera
     }
 
     let node = global::default_node::<I::Node>()?;
-    let generator = Generator::new(node).map_err(GenerateError::DefaultGenerator)?;
+    let generator = Generator::new(node).map_err(GenerateError::InvalidDefaultNode)?;
     Ok(cell.get_or_init(|| generator))
 }
 
-/// A generator could not be created for a node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum GeneratorError {
-    /// The node does not fit the ID's format.
-    InvalidNode(NodeError),
-}
-
-impl fmt::Display for GeneratorError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidNode(_) => f.write_str("node does not fit the ID format"),
-        }
-    }
-}
-
-impl std::error::Error for GeneratorError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::InvalidNode(error) => Some(error),
-        }
-    }
-}
-
 /// An ID could not be generated.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GenerateError {
     /// [`init`](crate::init) has not been called with a node of the type this
@@ -180,15 +150,11 @@ pub enum GenerateError {
         node: &'static str,
     },
     /// The default node does not fit this ID's format.
-    DefaultGenerator(GeneratorError),
-    /// The system clock could not be read.
-    Clock(SystemTimeError),
+    InvalidDefaultNode(NodeError),
     /// The system clock is before the format's epoch.
     ClockBeforeEpoch {
-        /// Current time, in milliseconds since the Unix epoch.
-        now_unix_millis: u64,
-        /// The format's epoch, in milliseconds since the Unix epoch.
-        epoch_unix_millis: u64,
+        /// How far the clock is before the epoch.
+        behind_millis: u64,
     },
     /// The system clock moved more than 10 ms behind the last issued
     /// timestamp. Generation resumes on its own once the clock catches up.
@@ -214,15 +180,10 @@ impl fmt::Display for GenerateError {
                 f,
                 "no default `{node}` node: call `typedflake::init` with one during startup"
             ),
-            Self::DefaultGenerator(_) => f.write_str("default node is not valid for this ID"),
-            Self::Clock(_) => f.write_str("system clock could not be read"),
-            Self::ClockBeforeEpoch {
-                now_unix_millis,
-                epoch_unix_millis,
-            } => write!(
-                f,
-                "system clock ({now_unix_millis} ms) is before the ID epoch ({epoch_unix_millis} ms)"
-            ),
+            Self::InvalidDefaultNode(_) => f.write_str("default node is not valid for this ID"),
+            Self::ClockBeforeEpoch { behind_millis } => {
+                write!(f, "system clock is {behind_millis} ms before the ID epoch")
+            }
             Self::ClockRollback { behind_millis } => write!(
                 f,
                 "system clock is {behind_millis} ms behind the last generated ID"
@@ -240,8 +201,7 @@ impl fmt::Display for GenerateError {
 impl std::error::Error for GenerateError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::DefaultGenerator(error) => Some(error),
-            Self::Clock(error) => Some(error),
+            Self::InvalidDefaultNode(error) => Some(error),
             _ => None,
         }
     }
@@ -279,7 +239,7 @@ mod tests {
         assert_eq!(second.parts(), parts(1_000, 1));
         assert_eq!(third.parts(), parts(1_001, 0));
         assert_eq!(first.get(), (1_000 << 22) | (17 << 12));
-        assert_eq!(first.unix_millis(), Ok(EPOCH + 1_000));
+        assert_eq!(first.unix_millis(), EPOCH + 1_000);
         assert!(first < second && second < third);
     }
 
@@ -291,13 +251,10 @@ mod tests {
         let _clock = mock::freeze(EPOCH - 1);
         let generator = TestId::generator(0).unwrap();
 
-        assert!(matches!(
+        assert_eq!(
             generator.generate(),
-            Err(GenerateError::ClockBeforeEpoch {
-                now_unix_millis,
-                epoch_unix_millis: EPOCH,
-            }) if now_unix_millis == EPOCH - 1
-        ));
+            Err(GenerateError::ClockBeforeEpoch { behind_millis: 1 })
+        );
     }
 
     #[test]
@@ -396,12 +353,12 @@ mod tests {
 
         assert_eq!(
             TestId::generator(1024).unwrap_err(),
-            GeneratorError::InvalidNode(NodeError::new("node", 1024, 1023))
+            NodeError::new("node", 1024, 1023)
         );
         assert!(TestId::generator(1023).is_ok());
         assert_eq!(
             NodelessId::generator(1).unwrap_err(),
-            GeneratorError::InvalidNode(NodeError::new("node", 1, 0))
+            NodeError::new("node", 1, 0)
         );
         assert!(NodelessId::generator(0).is_ok());
     }

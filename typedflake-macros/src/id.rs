@@ -403,6 +403,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 /// Writes the ID in its alphabet, without allocating.
                 ///
                 /// Every ID of the type has the same length.
+                #[must_use]
                 pub fn encode(self) -> #tf::Encoded {
                     <Self as #tf::EncodedId>::encode(self)
                 }
@@ -509,17 +510,19 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             /// Generators for the same node share their state.
             pub fn generator(
                 node: #node_ty,
-            ) -> ::core::result::Result<#tf::Generator<Self>, #tf::GeneratorError> {
+            ) -> ::core::result::Result<#tf::Generator<Self>, #tf::NodeError> {
                 <Self as #tf::Id>::generator(node)
             }
 
             /// Returns the stored integer.
             #[inline]
+            #[must_use]
             pub const fn get(self) -> #repr_ty {
                 self.0.get()
             }
 
             /// Splits the ID into its timestamp, node, and sequence.
+            #[must_use]
             pub fn parts(self) -> #tf::Parts<#node_ty> {
                 <Self as #tf::Id>::parts(self)
             }
@@ -535,7 +538,8 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             /// Returns when the ID was created, in milliseconds since the Unix
             /// epoch.
-            pub fn unix_millis(self) -> ::core::result::Result<::core::primitive::u64, #tf::TimestampError> {
+            #[must_use]
+            pub fn unix_millis(self) -> ::core::primitive::u64 {
                 <Self as #tf::Id>::unix_millis(self)
             }
         }

@@ -93,7 +93,7 @@ fn simple() -> Result<(), Box<dyn std::error::Error>> {
     let parts: Parts<u32> = user_id.parts();
     println!("{} {} {}", parts.elapsed_millis, parts.node, parts.sequence);
     let _rebuilt = UserId::from_parts(parts)?;
-    let _unix_millis: u64 = user_id.unix_millis()?;
+    let _unix_millis: u64 = user_id.unix_millis();
 
     let _event = EventId::try_from(u64::MAX)?;
     let _invoice = InvoiceId::try_from(1_i64)?;

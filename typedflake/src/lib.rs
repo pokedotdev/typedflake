@@ -33,6 +33,10 @@
 //! node for it, and the system clock does not move backwards across a restart.
 //! This crate does not assign nodes or coordinate deployments.
 //!
+//! A process created with `fork()` copies the generation state and node of its
+//! parent, so both would issue the same IDs. Generate only after forking, with
+//! a different node in each process.
+//!
 //! # Features
 //!
 //! | Feature | Enables |
@@ -63,9 +67,9 @@ mod state;
 
 pub use encoding::{Alphabet, DecodeIdError, Encoded, EncodedId};
 pub use format::{BitLayout, Epoch, Format, FormatError};
-pub use generator::{GenerateError, Generator, GeneratorError};
+pub use generator::{GenerateError, Generator};
 pub use global::{InitError, init};
-pub use id::{Id, InvalidId, ParseIdError, Parts, Repr, TimestampError};
+pub use id::{Id, InvalidId, ParseIdError, Parts, Repr};
 pub use node::{Node, NodeError};
 pub use typedflake_macros::{Postgres, Serde, SerdeEncoded, SqlxPostgres, TypedNode, typedflake};
 

@@ -11,7 +11,7 @@ use core::str::FromStr;
 use std::sync::OnceLock;
 
 use crate::format::{Format, Layout};
-use crate::generator::{self, GenerateError, Generator, GeneratorError};
+use crate::generator::{self, GenerateError, Generator};
 use crate::node::{self, Node, NodeError};
 
 mod sealed {
@@ -159,7 +159,8 @@ impl<I, R: Default> Default for Validated<I, R> {
 /// An ID type declared with [`#[typedflake]`](macro@crate::typedflake).
 ///
 /// The attribute implements this trait; it is not meant to be implemented by
-/// hand. Every method is also generated as an inherent method, so the trait
+/// hand. Its supertraits are the ones every ID type has, so generic code can
+/// print, compare, hash, parse, and convert IDs without further bounds. Every method is also generated as an inherent method, so the trait
 /// only needs importing for code that is generic over ID types:
 ///
 /// ```
@@ -176,7 +177,19 @@ impl<I, R: Default> Default for Validated<I, R> {
 /// assert_eq!(sequence_of(id), 1);
 /// # Ok::<(), typedflake::InvalidId>(())
 /// ```
-pub trait Id: Copy + Send + Sync + 'static {
+pub trait Id:
+    Copy
+    + Ord
+    + Hash
+    + fmt::Debug
+    + fmt::Display
+    + FromStr<Err = ParseIdError>
+    + TryFrom<i64, Error = InvalidId>
+    + TryFrom<u64, Error = InvalidId>
+    + Send
+    + Sync
+    + 'static
+{
     /// Integer the ID is stored in.
     type Repr: Repr;
 
@@ -197,6 +210,7 @@ pub trait Id: Copy + Send + Sync + 'static {
     fn __default_generator_cell() -> &'static OnceLock<Generator<Self>>;
 
     /// Returns the stored integer.
+    #[must_use]
     fn get(self) -> Self::Repr;
 
     /// Generates an ID with the node installed by [`init`](crate::init).
@@ -230,7 +244,7 @@ pub trait Id: Copy + Send + Sync + 'static {
     /// # Errors
     ///
     /// Returns [`GenerateError::NotInitialized`] or
-    /// [`GenerateError::DefaultGenerator`], never a clock or sequence error.
+    /// [`GenerateError::InvalidDefaultNode`], never a clock or sequence error.
     fn default_generator() -> Result<&'static Generator<Self>, GenerateError> {
         generator::default_generator::<Self>()
     }
@@ -239,12 +253,15 @@ pub trait Id: Copy + Send + Sync + 'static {
     /// initialization.
     ///
     /// Generators for the same ID type and node share their state, as do their
-    /// clones and the static [`generate`](Self::generate) path.
-    fn generator(node: Self::Node) -> Result<Generator<Self>, GeneratorError> {
+    /// clones and the static [`generate`](Self::generate) path. That state
+    /// lives until the process exits, even without generators, so that asking
+    /// for a node again cannot repeat IDs. Use a bounded set of nodes.
+    fn generator(node: Self::Node) -> Result<Generator<Self>, NodeError> {
         Generator::new(node)
     }
 
     /// Splits the ID into its timestamp, node, and sequence.
+    #[must_use]
     fn parts(self) -> Parts<Self::Node> {
         let layout = Self::__LAYOUT;
         let raw = self.get().__bits();
@@ -285,15 +302,10 @@ pub trait Id: Copy + Send + Sync + 'static {
     }
 
     /// Returns when the ID was created, in milliseconds since the Unix epoch.
-    fn unix_millis(self) -> Result<u64, TimestampError> {
-        let epoch_unix_millis = Self::__LAYOUT.epoch;
-        let elapsed_millis = self.parts().elapsed_millis;
-        epoch_unix_millis
-            .checked_add(elapsed_millis)
-            .ok_or(TimestampError {
-                epoch_unix_millis,
-                elapsed_millis,
-            })
+    #[must_use]
+    fn unix_millis(self) -> u64 {
+        // Format validation rejects an epoch for which this could overflow.
+        Self::__LAYOUT.epoch + self.parts().elapsed_millis
     }
 }
 
@@ -438,25 +450,3 @@ impl From<InvalidId> for ParseIdError {
         Self::Invalid(error)
     }
 }
-
-/// An ID's creation time does not fit in a `u64` of Unix milliseconds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct TimestampError {
-    /// The format's epoch, in milliseconds since the Unix epoch.
-    pub epoch_unix_millis: u64,
-    /// Milliseconds the ID was created after the epoch.
-    pub elapsed_millis: u64,
-}
-
-impl fmt::Display for TimestampError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "epoch {} plus {} elapsed milliseconds overflows",
-            self.epoch_unix_millis, self.elapsed_millis
-        )
-    }
-}
-
-impl std::error::Error for TimestampError {}

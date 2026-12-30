@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!(
         "created at {} ms since the Unix epoch",
-        user_id.unix_millis()?
+        user_id.unix_millis()
     );
     assert_eq!(UserId::from_parts(parts)?, user_id);
 
