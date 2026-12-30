@@ -26,6 +26,10 @@ pub trait Node: Copy + Send + Sync + 'static {
 
     /// Packs this node into the low `bits` bits, rejecting values that do not
     /// fit instead of truncating them.
+    ///
+    /// `bits` is the node width of the ID format, which equals
+    /// [`BITS`](Self::BITS) when that is set. A result wider than `bits` is
+    /// reported as an error wherever the node is used.
     fn pack(self, bits: u8) -> Result<u64, NodeError>;
 
     /// Rebuilds a node from a packed value that fits in `bits` bits.
@@ -45,6 +49,18 @@ impl Node for u32 {
     }
 }
 
+/// Packs a node and checks the result. Every use of a node goes through here,
+/// because a `pack` written by hand can return more bits than the format
+/// reserves, which would spill into the timestamp.
+pub(crate) fn pack_checked<N: Node>(node: N, bits: u8) -> Result<u64, NodeError> {
+    let packed = node.pack(bits)?;
+    let max = low_mask(bits);
+    if packed > max {
+        return Err(NodeError::new("node", packed, max));
+    }
+    Ok(packed)
+}
+
 /// Appends one field to a packed node, checking that its value fits.
 #[doc(hidden)]
 pub fn pack_field(
@@ -57,7 +73,9 @@ pub fn pack_field(
     if value > max {
         return Err(NodeError::new(field, value, max));
     }
-    Ok((packed << bits) | value)
+    // A 64-bit field leaves no room for earlier ones, and shifting by 64 would
+    // overflow.
+    Ok(packed.checked_shl(u32::from(bits)).unwrap_or(0) | value)
 }
 
 /// A node field holds a value too large for its width.
@@ -74,6 +92,7 @@ pub struct NodeError {
 
 impl NodeError {
     /// Creates an error for a field whose value exceeds its limit.
+    #[must_use]
     pub const fn new(field: &'static str, value: u64, max: u64) -> Self {
         Self { field, value, max }
     }
@@ -101,6 +120,7 @@ mod tests {
         assert_eq!(1023u32.pack(10), Ok(1023));
         assert_eq!(0u32.pack(0), Ok(0));
         assert_eq!(u32::MAX.pack(32), Ok(u64::from(u32::MAX)));
+        assert_eq!(u32::MAX.pack(64), Ok(u64::from(u32::MAX)));
     }
 
     #[test]

@@ -167,6 +167,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+A plain number is checked against an ID's node bits the first time that ID needs it. To find a bad value at startup instead, ask for the default generator right after `init`:
+
+```rust
+use typedflake::typedflake;
+
+#[typedflake(epoch = "2025-01-01")]
+pub struct UserId(i64);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    typedflake::init(17)?;
+    UserId::default_generator()?; // An error if 17 did not fit.
+    Ok(())
+}
+```
+
 If some IDs use a plain number and others a `TypedNode` struct, call `init` once for each kind of node.
 
 Calling `init` twice with the same kind of node is an error. Tests that share a process can ignore it: `let _ = typedflake::init(0);`.
@@ -198,8 +213,10 @@ Generators are cheap to clone and safe to share between threads.
 `generate()` returns immediately and never waits. It returns an error when:
 
 - all the IDs for the current millisecond are used (`SequenceExhausted`);
-- the system clock went backwards (`ClockRollback`); it works again once the clock catches up;
+- the system clock went back more than 10 ms (`ClockRollback`); it works again once the clock catches up;
 - the clock is before the epoch, or the timestamp bits have run out.
+
+Smaller clock steps, which time synchronization makes routinely, are not an error: generation continues from the last timestamp, so an ID can be up to 10 ms ahead of the clock.
 
 To wait for the next millisecond instead of handling `SequenceExhausted` yourself:
 
@@ -245,7 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rebuilt = UserId::from_parts(parts)?;
 
     // When it was created, as Unix milliseconds.
-    let created_at: u64 = id.unix_millis()?;
+    let created_at: u64 = id.unix_millis();
 
     assert!(restored == id && parsed == id && rebuilt == id);
     Ok(())
@@ -327,7 +344,7 @@ Each integration is a Cargo feature plus a derive on the IDs that need it:
 
 The `tokio` feature adds `generate_async`.
 
-Use these derives instead of `serde::Deserialize`, `sqlx::Type`, and similar: they check every value they read.
+Use these derives instead of `serde::Deserialize`, `sqlx::Type`, and similar: they check every value they read. Derives that would need the raw integer do not compile on an ID type; implement those traits by hand with `get()` and `try_from()`.
 
 ### Serde
 
@@ -453,12 +470,14 @@ Both database derives work with `i64` IDs only, since PostgreSQL has no unsigned
 
 - **Each process needs its own node.** Two processes generating the same ID type with the same node can produce the same ID.
 - **Keep the system clock in sync.** A clock that jumps backwards while the process is stopped can lead to repeated IDs after it restarts.
+- **Do not generate on both sides of a `fork()`.** The child copies the parent's state and node, so both would produce the same IDs. Start generating after forking, with a different node in each process.
+- **Nodes stay in memory.** Each node you generate with keeps a small state until the process exits, so use a fixed set of nodes, not one per request.
 - **IDs are unique per type.** A `UserId` and an `OrderId` can have the same number.
 - **IDs sort roughly by creation time.** Exactly within one node, and to the millisecond across nodes.
 
-## Migrating from 0.1
+## Migrating
 
-See [`MIGRATION.md`](MIGRATION.md) for the API changes and for how to keep reading existing 0.1 IDs.
+See [`MIGRATION.md`](MIGRATION.md) for the API changes between versions and for how to keep reading existing 0.1 IDs.
 
 ## Performance
 

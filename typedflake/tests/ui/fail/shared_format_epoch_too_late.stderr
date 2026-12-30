@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: typedflake: epoch plus the largest timestamp overflows `u64` milliseconds
+  --> tests/ui/fail/shared_format_epoch_too_late.rs:12:1
+   |
+12 | #[typedflake(format = TOO_LATE)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `_` failed here

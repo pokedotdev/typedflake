@@ -1,10 +1,11 @@
 //! The `#[typedflake]` attribute.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::meta::ParseNestedMeta;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Expr, Lit, LitInt, LitStr, Path, Token, Type, Visibility};
 
 use crate::util::{self, Repr};
@@ -25,13 +26,19 @@ const OWNED_TRAITS: [&str; 10] = [
 
 pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
     let input: DeriveInput = syn::parse2(input)?;
-    let (field, repr) = util::id_field(&input, "`#[typedflake]`")?;
+    let util::IdField { field, repr, .. } = util::id_field(&input, "`#[typedflake]`")?;
 
     if !matches!(field.vis, Visibility::Inherited) {
         return Err(syn::Error::new_spanned(
             &field.vis,
             "the field of an ID must be private; read it with `.get()` and build IDs with \
              `try_from`",
+        ));
+    }
+    if let Some(attr) = field.attrs.first() {
+        return Err(syn::Error::new_spanned(
+            attr,
+            "attributes on the field of an ID have no effect; put them on the struct",
         ));
     }
     check_attributes(&input.attrs)?;
@@ -396,6 +403,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 /// Writes the ID in its alphabet, without allocating.
                 ///
                 /// Every ID of the type has the same length.
+                #[must_use]
                 pub fn encode(self) -> #tf::Encoded {
                     <Self as #tf::EncodedId>::encode(self)
                 }
@@ -403,13 +411,18 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
                 /// Reads an ID written by `encode`. Only that exact form is
                 /// accepted.
                 pub fn decode(
-                    text: &str,
+                    text: &::core::primitive::str,
                 ) -> ::core::result::Result<Self, #tf::DecodeIdError> {
                     <Self as #tf::EncodedId>::decode(text)
                 }
             }
         }
     });
+
+    // Spanned as the integer it wraps, so errors about the field point at it.
+    let field_span = Span::call_site().located_at(field_ty.span());
+    let field = quote_spanned!(field_span=> Validated<#name, #field_ty>);
+    let field_path = util::with_span(quote!(#tf::__private::), field_span);
 
     quote! {
         #(#attrs)*
@@ -423,8 +436,9 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
             ::core::hash::Hash,
         )]
         #[repr(transparent)]
-        // Integration derives inspect the field, so it stays as written.
-        #vis struct #name(#field_ty);
+        // Only the runtime can build the field from an integer, so code in the
+        // same module and unknown derives cannot skip validation either.
+        #vis struct #name(#field_path #field);
 
         // Validates the format against the integer and node type at the
         // declaration, instead of at the first use. Panicking here, not in a
@@ -447,15 +461,15 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             #[inline]
             fn get(self) -> #repr_ty {
-                self.0
+                self.0.get()
             }
 
             #[inline]
-            fn __from_repr(repr: #repr_ty) -> Self {
-                Self(repr)
+            fn __from_validated(value: #tf::__private::Validated<Self, #repr_ty>) -> Self {
+                Self(value)
             }
 
-            fn __default_generator()
+            fn __default_generator_cell()
             -> &'static #tf::__private::OnceLock<#tf::Generator<Self>> {
                 static DEFAULT: #tf::__private::OnceLock<#tf::Generator<#name>> =
                     #tf::__private::OnceLock::new();
@@ -480,23 +494,35 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             #generate_async
 
+            /// Returns the generator behind `generate`, which uses the node
+            /// installed by `typedflake::init`.
+            ///
+            /// Call it during startup to find a node that does not fit this
+            /// ID's format before the first ID is needed.
+            pub fn default_generator()
+            -> ::core::result::Result<&'static #tf::Generator<Self>, #tf::GenerateError> {
+                <Self as #tf::Id>::default_generator()
+            }
+
             /// Returns a generator for an explicit node, without global
             /// initialization.
             ///
             /// Generators for the same node share their state.
             pub fn generator(
                 node: #node_ty,
-            ) -> ::core::result::Result<#tf::Generator<Self>, #tf::GeneratorError> {
+            ) -> ::core::result::Result<#tf::Generator<Self>, #tf::NodeError> {
                 <Self as #tf::Id>::generator(node)
             }
 
             /// Returns the stored integer.
             #[inline]
+            #[must_use]
             pub const fn get(self) -> #repr_ty {
-                self.0
+                self.0.get()
             }
 
             /// Splits the ID into its timestamp, node, and sequence.
+            #[must_use]
             pub fn parts(self) -> #tf::Parts<#node_ty> {
                 <Self as #tf::Id>::parts(self)
             }
@@ -512,27 +538,28 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
 
             /// Returns when the ID was created, in milliseconds since the Unix
             /// epoch.
-            pub fn unix_millis(self) -> ::core::result::Result<u64, #tf::TimestampError> {
+            #[must_use]
+            pub fn unix_millis(self) -> ::core::primitive::u64 {
                 <Self as #tf::Id>::unix_millis(self)
             }
         }
 
         impl ::core::fmt::Debug for #name {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                f.debug_tuple(::core::stringify!(#name)).field(&self.0).finish()
+                f.debug_tuple(::core::stringify!(#name)).field(&self.0.get()).finish()
             }
         }
 
         impl ::core::fmt::Display for #name {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                ::core::fmt::Display::fmt(&self.0, f)
+                ::core::fmt::Display::fmt(&self.0.get(), f)
             }
         }
 
         impl ::core::str::FromStr for #name {
             type Err = #tf::ParseIdError;
 
-            fn from_str(text: &str) -> ::core::result::Result<Self, Self::Err> {
+            fn from_str(text: &::core::primitive::str) -> ::core::result::Result<Self, Self::Err> {
                 #tf::__private::parse(text)
             }
         }
@@ -556,7 +583,7 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         impl ::core::convert::From<#name> for #repr_ty {
             #[inline]
             fn from(id: #name) -> Self {
-                id.0
+                id.0.get()
             }
         }
 

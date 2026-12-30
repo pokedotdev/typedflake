@@ -30,8 +30,11 @@ error[E0423]: cannot initialize a tuple struct which contains private fields
 note: constructor is not visible here due to private fields
   --> tests/ui/fail/type_safety.rs:15:23
    |
+14 |     #[typedflake(epoch = "2025-01-01")]
+   |     ----------------------------------- in this attribute macro expansion
 15 |     pub struct UserId(i64);
    |                       ^^^ private field
+   = note: this error originates in the attribute macro `typedflake` (in Nightly builds, run with -Z macro-backtrace for more info)
 help: consider making the field publicly accessible
    |
 15 |     pub struct UserId(pub i64);

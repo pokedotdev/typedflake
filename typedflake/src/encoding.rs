@@ -3,7 +3,10 @@
 //! Everything here is pure, and decoding ends in the same validation as every
 //! other constructor.
 
+use core::borrow::Borrow;
+use core::cmp::Ordering;
 use core::fmt;
+use core::hash::{Hash, Hasher};
 use core::ops::Deref;
 
 use crate::id::{self, Id, InvalidId, Repr};
@@ -82,6 +85,7 @@ impl Alphabet {
     /// Panics unless `chars` holds between 2 and 94 distinct printable ASCII
     /// characters, without spaces. In a const context this is a compile-time
     /// error.
+    #[must_use]
     pub const fn new(chars: &str) -> Self {
         let bytes = chars.as_bytes();
         assert!(bytes.len() >= 2, "an alphabet needs at least 2 characters");
@@ -114,6 +118,7 @@ impl Alphabet {
     }
 
     /// The characters, in digit order.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         ascii_str(&self.chars[..usize::from(self.base)])
     }
@@ -207,6 +212,7 @@ pub trait EncodedId: Id {
     ///
     /// Every ID of the type has the same length: shorter values are padded
     /// with the alphabet's first character.
+    #[must_use]
     fn encode(self) -> Encoded {
         const { &Self::ALPHABET }.encode(Self::__BASE, Self::__ENCODED_LEN, self.get().__bits())
     }
@@ -222,8 +228,8 @@ pub trait EncodedId: Id {
 
 /// An ID written in its alphabet. Returned by `encode`.
 ///
-/// It lives on the stack and reads as a `&str`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// It lives on the stack and reads, compares, and hashes as a `&str`.
+#[derive(Clone, Copy)]
 pub struct Encoded {
     bytes: [u8; MAX_ENCODED_LEN],
     len: u8,
@@ -231,6 +237,7 @@ pub struct Encoded {
 
 impl Encoded {
     /// The encoded ID.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         ascii_str(&self.bytes[..usize::from(self.len)])
     }
@@ -247,6 +254,68 @@ impl Deref for Encoded {
 impl AsRef<str> for Encoded {
     fn as_ref(&self) -> &str {
         self.as_str()
+    }
+}
+
+impl Borrow<str> for Encoded {
+    fn borrow(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl PartialEq for Encoded {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl Eq for Encoded {}
+
+impl PartialOrd for Encoded {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Encoded {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl Hash for Encoded {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_str().hash(state);
+    }
+}
+
+impl PartialEq<str> for Encoded {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for Encoded {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<Encoded> for str {
+    fn eq(&self, other: &Encoded) -> bool {
+        self == other.as_str()
+    }
+}
+
+impl PartialEq<Encoded> for &str {
+    fn eq(&self, other: &Encoded) -> bool {
+        *self == other.as_str()
+    }
+}
+
+impl From<Encoded> for String {
+    fn from(encoded: Encoded) -> Self {
+        encoded.as_str().to_owned()
     }
 }
 
@@ -289,7 +358,7 @@ impl fmt::Display for DecodeIdError {
         match *self {
             Self::Length { expected, found } => write!(
                 f,
-                "encoded ID has {found} characters; this ID type uses {expected}"
+                "encoded ID is {found} bytes long; this ID type uses {expected}"
             ),
             Self::Character { index } => write!(
                 f,

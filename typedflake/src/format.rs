@@ -31,6 +31,7 @@ pub struct Epoch {
 
 impl Epoch {
     /// Creates an epoch from milliseconds since the Unix epoch.
+    #[must_use]
     pub const fn new(unix_millis: u64) -> Self {
         Self { unix_millis }
     }
@@ -41,6 +42,7 @@ impl Epoch {
     ///
     /// Panics if the date does not exist or is before 1970-01-01. In a const
     /// context this is a compile-time error.
+    #[must_use]
     pub const fn from_date(year: u16, month: u8, day: u8) -> Self {
         match Self::try_from_date(year, month, day) {
             Ok(epoch) => epoch,
@@ -60,6 +62,7 @@ impl Epoch {
     }
 
     /// Milliseconds between the Unix epoch and this epoch.
+    #[must_use]
     pub const fn unix_millis(self) -> u64 {
         self.unix_millis
     }
@@ -179,6 +182,17 @@ impl Format {
             });
         }
 
+        // Every ID of an accepted format has a creation time that fits, which
+        // is what lets `unix_millis` be infallible.
+        let epoch_unix_millis = self.epoch.unix_millis();
+        let timestamp_max = low_mask(bits.timestamp);
+        if epoch_unix_millis.checked_add(timestamp_max).is_none() {
+            return Err(FormatError::EpochTooLate {
+                epoch_unix_millis,
+                timestamp_max,
+            });
+        }
+
         match N::BITS {
             Some(node) if node != bits.node => Err(FormatError::NodeWidthMismatch {
                 format: bits.node,
@@ -217,6 +231,14 @@ pub enum FormatError {
         /// Usable bits of the integer: 63 for `i64`, 64 for `u64`.
         max: u8,
     },
+    /// The epoch plus the largest timestamp does not fit in a `u64` of Unix
+    /// milliseconds.
+    EpochTooLate {
+        /// The format's epoch, in milliseconds since the Unix epoch.
+        epoch_unix_millis: u64,
+        /// Largest timestamp the format can hold.
+        timestamp_max: u64,
+    },
     /// The node type declares a width different from the format's node width.
     NodeWidthMismatch {
         /// Node width in the format.
@@ -246,6 +268,9 @@ impl FormatError {
                 "typedflake: bit widths exceed the 63 usable bits of `i64`"
             }
             Self::TooManyBits { .. } => "typedflake: bit widths exceed the 64 bits of `u64`",
+            Self::EpochTooLate { .. } => {
+                "typedflake: epoch plus the largest timestamp overflows `u64` milliseconds"
+            }
             Self::NodeWidthMismatch { .. } => {
                 "typedflake: node type width does not match the format's node bits"
             }
@@ -268,6 +293,14 @@ impl fmt::Display for FormatError {
             Self::TooManyBits { total, max } => write!(
                 f,
                 "bit widths add up to {total}, but the ID integer has {max} usable bits"
+            ),
+            Self::EpochTooLate {
+                epoch_unix_millis,
+                timestamp_max,
+            } => write!(
+                f,
+                "epoch {epoch_unix_millis} plus the largest timestamp, {timestamp_max}, \
+                 overflows `u64` milliseconds"
             ),
             Self::NodeWidthMismatch { format, node } => write!(
                 f,
@@ -444,6 +477,25 @@ mod tests {
         assert_eq!(
             format(20, 33, 10).validate::<i64, u32>(),
             Err(FormatError::NodeTooWide { bits: 33, max: 32 })
+        );
+    }
+
+    #[test]
+    fn validate_rejects_epochs_whose_timestamps_overflow() {
+        let timestamp_max = (1 << 42) - 1;
+        let at = |unix_millis| Format {
+            epoch: Epoch::new(unix_millis),
+            ..format(42, 10, 12)
+        };
+        let latest = u64::MAX - timestamp_max;
+
+        assert_eq!(at(latest).validate::<u64, u32>(), Ok(()));
+        assert_eq!(
+            at(latest + 1).validate::<u64, u32>(),
+            Err(FormatError::EpochTooLate {
+                epoch_unix_millis: latest + 1,
+                timestamp_max,
+            })
         );
     }
 

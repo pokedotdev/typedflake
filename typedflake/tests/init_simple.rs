@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::thread;
 
-use typedflake::{GenerateError, GeneratorError, InitError, NodeError, TypedNode, typedflake};
+use typedflake::{GenerateError, InitError, NodeError, TypedNode, typedflake};
 
 #[derive(Debug, Clone, Copy, TypedNode)]
 pub struct AppNode {
@@ -38,6 +38,11 @@ fn plain_node_default_lifecycle() {
         Err(GenerateError::NotInitialized { node: "u32" })
     ));
 
+    assert!(matches!(
+        UserId::default_generator(),
+        Err(GenerateError::NotInitialized { node: "u32" })
+    ));
+
     // Reading and explicit generators never need initialization.
     assert_eq!(UserId::try_from(42_i64).unwrap().get(), 42);
     assert_eq!(
@@ -54,17 +59,28 @@ fn plain_node_default_lifecycle() {
     assert_eq!(typedflake::init(17), Err(InitError::AlreadyInitialized));
     assert_eq!(typedflake::init(18), Err(InitError::AlreadyInitialized));
 
+    // The default generator can be checked and reused before the first ID.
+    let generator = UserId::default_generator().unwrap();
+    assert_eq!(generator.node(), 17);
+    let first = generator.generate_blocking().unwrap();
+    assert!(first < UserId::generate_blocking().unwrap());
+    assert!(matches!(
+        NarrowId::default_generator(),
+        Err(GenerateError::InvalidDefaultNode(_))
+    ));
+
     // Every plain-node ID type picks up the default.
     assert_eq!(UserId::generate().unwrap().parts().node, 17);
     assert_eq!(OrderId::generate().unwrap().parts().node, 17);
     assert_eq!(UserId::generate_blocking().unwrap().parts().node, 17);
 
     // A default that does not fit one ID's node width fails only for that ID.
-    assert!(matches!(
+    assert_eq!(
         NarrowId::generate(),
-        Err(GenerateError::DefaultGenerator(GeneratorError::InvalidNode(error)))
-            if error == NodeError::new("node", 17, 7)
-    ));
+        Err(GenerateError::InvalidDefaultNode(NodeError::new(
+            "node", 17, 7
+        )))
+    );
 
     // A typed-node ID never uses the plain default, even at the same width.
     // It reports which node type is missing and still works explicitly.

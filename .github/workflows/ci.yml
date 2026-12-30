@@ -42,6 +42,10 @@ jobs:
             echo "::endgroup::"
           done
 
+      # Alone, so it cannot rely on features other workspace members enable.
+      - name: Clippy (example application)
+        run: cargo clippy -p axum-sqlx --all-targets -- -D warnings
+
       - name: Documentation
         run: cargo doc -p typedflake -p typedflake-macros --all-features --no-deps
         env:

@@ -139,7 +139,7 @@ fn decoded_integers_are_validated_against_the_format() {
 
 #[test]
 fn generic_code_reaches_encoding_through_the_trait() {
-    fn round_trip<I: EncodedId + PartialEq>(id: I) -> bool {
+    fn round_trip<I: EncodedId>(id: I) -> bool {
         I::decode(&id.encode()) == Ok(id)
     }
 
@@ -179,4 +179,23 @@ proptest! {
         let _ = UserId::decode(&text);
         let _ = UrlId::decode(&text);
     }
+}
+
+#[test]
+fn encoded_ids_behave_like_their_text() {
+    use std::collections::{BTreeSet, HashMap};
+
+    let id = UserId::try_from(RAW).unwrap();
+    let text = id.encode();
+    let owned = String::from(text);
+
+    assert_eq!(text, *owned.as_str());
+    assert_eq!(text, owned.as_str());
+    assert_eq!(*owned.as_str(), text);
+    assert_eq!(owned.as_str(), text);
+    assert_eq!(HashMap::from([(text, 1)]).get(owned.as_str()), Some(&1));
+
+    let earlier = UserId::try_from(RAW - 1).unwrap().encode();
+    assert!(earlier < text);
+    assert_eq!(BTreeSet::from([text, earlier]).first(), Some(&earlier));
 }

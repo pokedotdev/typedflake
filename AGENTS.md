@@ -35,10 +35,10 @@ Each ID is a newtype declared with `#[typedflake(...)]`. The attribute implement
 Runtime modules in `typedflake/src/`:
 
 - `format.rs`: `Epoch`, `BitLayout`, and `Format`. Each ID declaration validates its format in a const, so an invalid format is a compile error at the declaration.
-- `node.rs`: the `Node` trait. `u32` is the only integer node, which lets `init(17)` infer its type; `TypedNode` structs have a fixed width.
-- `id.rs`: the `Id` trait and the single validation path used by every constructor and integration.
+- `node.rs`: the `Node` trait. `u32` is the only integer node, which lets `init(17)` infer its type; `TypedNode` structs have a fixed width. Nodes are always packed through `pack_checked`.
+- `id.rs`: the `Id` trait and the single validation path used by every constructor and integration. The field of an ID is `Validated`, which only this module can build from an integer.
 - `encoding.rs`: `Alphabet` and the fixed-length text form behind `encode` and `decode`. Decoding ends in the validation path of `id.rs`.
-- `state.rs`: the last timestamp and sequence in one `AtomicU64`, advanced with compare-and-swap. The clock is read before each load so the swap follows its load directly, and a rollback is confirmed with a second reading, so another thread's newer millisecond is not mistaken for one.
+- `state.rs`: the last timestamp and sequence in one `AtomicU64`, advanced with compare-and-swap. The clock is read before each load so the swap follows its load directly, and a rollback is confirmed with a second reading, so another thread's newer millisecond is not mistaken for one. Rollbacks of up to 10 ms continue on the last timestamp.
 - `generator.rs`: `Generator<I>` and the cached generator behind `Id::generate()`.
 - `global.rs`: `init`, with one default node per node type.
 - `clock.rs`: wall-clock access, with a thread-local mock for unit tests.
@@ -53,6 +53,7 @@ Macros only parse, report syntax errors, and forward to the runtime through `::t
 - **One state per ID type and node.** No public path creates a second, uncoordinated one.
 - **Pure operations stay pure.** Parsing, conversion, and decomposition never touch globals or the clock.
 - **Inherent methods.** Users never need to import a trait; `Id` exists for generic code.
+- **One copy of shared files.** `README.md`, `MIGRATION.md`, and `LICENSE` inside the crates are symlinks to the root, so packages include them.
 - **Backward compatibility is not a priority.** The project is in early development.
 
 ## Testing

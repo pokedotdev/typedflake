@@ -33,6 +33,10 @@
 //! node for it, and the system clock does not move backwards across a restart.
 //! This crate does not assign nodes or coordinate deployments.
 //!
+//! A process created with `fork()` copies the generation state and node of its
+//! parent, so both would issue the same IDs. Generate only after forking, with
+//! a different node in each process.
+//!
 //! # Features
 //!
 //! | Feature | Enables |
@@ -63,9 +67,9 @@ mod state;
 
 pub use encoding::{Alphabet, DecodeIdError, Encoded, EncodedId};
 pub use format::{BitLayout, Epoch, Format, FormatError};
-pub use generator::{GenerateError, Generator, GeneratorError};
+pub use generator::{GenerateError, Generator};
 pub use global::{InitError, init};
-pub use id::{Id, InvalidId, ParseIdError, Parts, Repr, TimestampError};
+pub use id::{Id, InvalidId, ParseIdError, Parts, Repr};
 pub use node::{Node, NodeError};
 pub use typedflake_macros::{Postgres, Serde, SerdeEncoded, SqlxPostgres, TypedNode, typedflake};
 
@@ -75,7 +79,7 @@ pub mod __private {
     pub use std::sync::OnceLock;
 
     pub use crate::format::{Layout, default_bits, format_error_message};
-    pub use crate::id::{from_i64, from_u64, parse};
+    pub use crate::id::{Validated, from_i64, from_u64, parse};
     pub use crate::node::pack_field;
 
     #[cfg(feature = "postgres")]
@@ -95,11 +99,11 @@ pub mod __private {
     feature = "postgres",
     feature = "tokio",
 ))]
-#[doc = include_str!("../../README.md")]
+#[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
 #[cfg(doctest)]
-#[doc = include_str!("../../MIGRATION.md")]
+#[doc = include_str!("../MIGRATION.md")]
 struct MigrationDoctests;
 
 /// Rejections whose compiler output depends on whether the standard library's
@@ -131,6 +135,48 @@ struct MigrationDoctests;
 ///
 /// #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::new("abca"))]
 /// struct LinkId(i64);
+/// ```
+///
+/// Code next to the declaration cannot skip validation, neither by building
+/// the ID directly nor by assigning its field:
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
+///
+/// let id = UserId(-1);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
+///
+/// let mut id = UserId::try_from(1_i64).unwrap();
+/// id.0 = -1;
+/// ```
+///
+/// Neither can a derive that `#[typedflake]` does not recognize, whether it is
+/// renamed or placed above the attribute:
+///
+/// ```compile_fail,E0277
+/// use serde::Deserialize as Renamed;
+/// use typedflake::typedflake;
+///
+/// #[typedflake(epoch = "2025-01-01")]
+/// #[derive(Renamed)]
+/// struct UserId(i64);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use typedflake::typedflake;
+///
+/// #[derive(serde::Deserialize)]
+/// #[typedflake(epoch = "2025-01-01")]
+/// struct UserId(i64);
 /// ```
 ///
 /// The same declarations compile once corrected:

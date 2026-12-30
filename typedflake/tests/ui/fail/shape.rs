@@ -21,6 +21,9 @@ struct Generic<T>(T);
 struct PublicField(pub i64);
 
 #[typedflake(epoch = "2025-01-01")]
+struct FieldAttribute(#[cfg(false)] i64);
+
+#[typedflake(epoch = "2025-01-01")]
 enum NotAStruct {
     Variant(i64),
 }

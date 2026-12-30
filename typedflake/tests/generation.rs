@@ -5,7 +5,7 @@ use std::sync::Barrier;
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use typedflake::{GenerateError, Generator, GeneratorError, Id, NodeError, TypedNode, typedflake};
+use typedflake::{GenerateError, Generator, Id, NodeError, TypedNode, typedflake};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, TypedNode)]
 pub struct AppNode {
@@ -34,7 +34,7 @@ fn generated_ids_carry_the_node_and_the_current_time() {
 
     assert_eq!(id.parts().node, 17);
     assert_eq!(generator.node(), 17);
-    assert!((before..=after).contains(&id.unix_millis().unwrap()));
+    assert!((before..=after).contains(&id.unix_millis()));
     assert!(id.get() > 0);
 }
 
@@ -72,7 +72,7 @@ fn typed_node_generators_take_the_declared_node() {
             process: 1,
         })
         .unwrap_err(),
-        GeneratorError::InvalidNode(NodeError::new("worker", 32, 31))
+        NodeError::new("worker", 32, 31)
     );
 }
 
@@ -199,15 +199,12 @@ fn generic_code_can_generate_through_the_trait() {
 
 #[test]
 fn errors_describe_themselves() {
-    use std::error::Error;
-
     #[typedflake(epoch = "2025-01-01")]
     struct UserId(i64);
 
     let error = UserId::generator(5_000).unwrap_err();
-    assert_eq!(error.to_string(), "node does not fit the ID format");
     assert_eq!(
-        error.source().unwrap().to_string(),
+        error.to_string(),
         "node field `node` is 5000, but its maximum is 1023"
     );
 }
