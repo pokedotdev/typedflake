@@ -10,6 +10,7 @@ use core::hash::{Hash, Hasher};
 use core::ops::Deref;
 
 use crate::id::{self, Id, InvalidId, Repr};
+use crate::scramble::Scramble;
 
 /// Characters an alphabet may use: printable ASCII without the space.
 const FIRST_CHAR: u8 = b'!';
@@ -47,7 +48,8 @@ const MAX_ENCODED_LEN: usize = 64;
 ///
 /// Every ID of a type encodes to the same number of characters. When the
 /// alphabet lists its characters in ascending ASCII order, as the presets do,
-/// encoded IDs sort the same way the IDs do.
+/// encoded IDs sort the same way the IDs do, unless the ID type also has a
+/// [`Scramble`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Alphabet {
     chars: [u8; MAX_CHARS],
@@ -208,21 +210,42 @@ pub trait EncodedId: Id {
     #[doc(hidden)]
     const __BASE: u64 = Self::ALPHABET.base as u64;
 
+    #[doc(hidden)]
+    const __SCRAMBLE: Option<Scramble> = None;
+
+    /// Bits that scrambling permutes: all those the format assigns, and no
+    /// others, so that scrambled values still fit the format.
+    #[doc(hidden)]
+    const __SCRAMBLED_BITS: u32 = u64::BITS - Self::__LAYOUT.raw_max.leading_zeros();
+
     /// Writes the ID in its alphabet, without allocating.
     ///
     /// Every ID of the type has the same length: shorter values are padded
-    /// with the alphabet's first character.
+    /// with the alphabet's first character. The text sorts like the IDs only
+    /// if the alphabet is in ascending order and the type has no [`Scramble`].
     #[must_use]
     fn encode(self) -> Encoded {
-        const { &Self::ALPHABET }.encode(Self::__BASE, Self::__ENCODED_LEN, self.get().__bits())
+        let mut value = self.get().__bits();
+        if let Some(scramble) = const { &Self::__SCRAMBLE } {
+            value = scramble.apply(Self::__SCRAMBLED_BITS, value);
+        }
+        const { &Self::ALPHABET }.encode(Self::__BASE, Self::__ENCODED_LEN, value)
     }
 
     /// Reads an ID written by [`encode`](Self::encode).
     ///
     /// Only that exact form is accepted, so each ID has a single encoding.
     fn decode(text: &str) -> Result<Self, DecodeIdError> {
-        let raw = const { &Self::ALPHABET }.decode(Self::__BASE, Self::__ENCODED_LEN, text)?;
-        Ok(id::from_u64(raw)?)
+        let value = const { &Self::ALPHABET }.decode(Self::__BASE, Self::__ENCODED_LEN, text)?;
+        // Checked before unscrambling, which needs a value that fits the
+        // format, and so that the error reports the value in the text.
+        let id = id::from_u64(value)?;
+        match const { &Self::__SCRAMBLE } {
+            None => Ok(id),
+            Some(scramble) => Ok(id::from_u64(
+                scramble.invert(Self::__SCRAMBLED_BITS, value),
+            )?),
+        }
     }
 }
 
@@ -239,7 +262,13 @@ impl Encoded {
     /// The encoded ID.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        ascii_str(&self.bytes[..usize::from(self.len)])
+        ascii_str(self.ascii())
+    }
+
+    /// The bytes of the text. Comparisons use them because `as_str` checks
+    /// that they are UTF-8 every time.
+    fn ascii(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
     }
 }
 
@@ -265,7 +294,7 @@ impl Borrow<str> for Encoded {
 
 impl PartialEq for Encoded {
     fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
+        self.ascii() == other.ascii()
     }
 }
 
@@ -279,7 +308,7 @@ impl PartialOrd for Encoded {
 
 impl Ord for Encoded {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+        self.ascii().cmp(other.ascii())
     }
 }
 
@@ -291,25 +320,25 @@ impl Hash for Encoded {
 
 impl PartialEq<str> for Encoded {
     fn eq(&self, other: &str) -> bool {
-        self.as_str() == other
+        self.ascii() == other.as_bytes()
     }
 }
 
 impl PartialEq<&str> for Encoded {
     fn eq(&self, other: &&str) -> bool {
-        self.as_str() == *other
+        *self == **other
     }
 }
 
 impl PartialEq<Encoded> for str {
     fn eq(&self, other: &Encoded) -> bool {
-        self == other.as_str()
+        other == self
     }
 }
 
 impl PartialEq<Encoded> for &str {
     fn eq(&self, other: &Encoded) -> bool {
-        *self == other.as_str()
+        *other == **self
     }
 }
 

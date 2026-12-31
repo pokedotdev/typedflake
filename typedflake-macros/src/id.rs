@@ -110,6 +110,7 @@ struct Args {
     format: FormatSource,
     node: Option<Type>,
     alphabet: Option<Expr>,
+    scramble: Option<Expr>,
 }
 
 enum FormatSource {
@@ -134,6 +135,7 @@ impl Args {
         let mut bits: Option<(Path, Bits)> = None;
         let mut node: Option<(Path, Type)> = None;
         let mut alphabet: Option<(Path, Expr)> = None;
+        let mut scramble: Option<(Path, Expr)> = None;
 
         let parser = syn::meta::parser(|meta| {
             let key = meta.path.get_ident().map(ToString::to_string);
@@ -158,8 +160,13 @@ impl Args {
                     let value = meta.value()?.parse()?;
                     set_once(&mut alphabet, &meta, value)
                 }
+                Some("scramble") => {
+                    let value = meta.value()?.parse()?;
+                    set_once(&mut scramble, &meta, value)
+                }
                 _ => Err(meta.error(
-                    "unknown option; expected `epoch`, `bits`, `format`, `node`, or `alphabet`",
+                    "unknown option; expected `epoch`, `bits`, `format`, `node`, `alphabet`, or \
+                     `scramble`",
                 )),
             }
         });
@@ -187,10 +194,18 @@ impl Args {
             }
         };
 
+        if let (Some((path, _)), None) = (&scramble, &alphabet) {
+            return Err(syn::Error::new_spanned(
+                path,
+                "`scramble` requires `alphabet`; it changes the text that `encode` writes",
+            ));
+        }
+
         Ok(Self {
             format,
             node: node.map(|(_, node)| node),
             alphabet: alphabet.map(|(_, alphabet)| alphabet),
+            scramble: scramble.map(|(_, scramble)| scramble),
         })
     }
 }
@@ -389,15 +404,30 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         }
     });
 
+    let scramble = args.scramble.as_ref().map(|scramble| {
+        quote! {
+            const __SCRAMBLE: ::core::option::Option<#tf::Scramble> = {
+                // Typed on its own so that a mismatch is reported against
+                // `Scramble`, not against the argument of `Some`. Prefixed
+                // because a constant or unit struct of the same name, where
+                // the ID is declared, would turn the binding into a pattern.
+                let __typedflake_scramble: #tf::Scramble = #scramble;
+                ::core::option::Option::Some(__typedflake_scramble)
+            };
+        }
+    });
     let encoding = args.alphabet.as_ref().map(|alphabet| {
         quote! {
             impl #tf::EncodedId for #name {
                 const ALPHABET: #tf::Alphabet = #alphabet;
+                #scramble
             }
 
-            // Reports an invalid alphabet at the declaration, instead of at
-            // the first `encode` or `decode`.
+            // Reports an invalid alphabet or scramble at the declaration,
+            // instead of at the first `encode` or `decode`.
             const _: #tf::Alphabet = <#name as #tf::EncodedId>::ALPHABET;
+            const _: ::core::option::Option<#tf::Scramble> =
+                <#name as #tf::EncodedId>::__SCRAMBLE;
 
             impl #name {
                 /// Writes the ID in its alphabet, without allocating.

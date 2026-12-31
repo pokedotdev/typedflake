@@ -1,7 +1,7 @@
 //! This crate knows `typedflake` only as `tf` and `sqlx` only as `db`.
 //! Every macro must still expand to paths that resolve.
 
-use tf::{Alphabet, TypedNode, typedflake};
+use tf::{Alphabet, Scramble, TypedNode, typedflake};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, TypedNode)]
 pub struct AppNode {
@@ -21,6 +21,14 @@ pub struct TypedId(i64);
 #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::BASE62)]
 #[derive(tf::SerdeEncoded)]
 pub struct LinkId(i64);
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::unkeyed("invite"),
+)]
+#[derive(tf::SerdeEncoded)]
+pub struct InviteId(i64);
 
 #[cfg(test)]
 mod tests {
@@ -48,5 +56,9 @@ mod tests {
         let json = serde_json::to_string(&link).unwrap();
         assert_eq!(json, r#""00000000010""#);
         assert_eq!(serde_json::from_str::<LinkId>(&json).unwrap(), link);
+
+        let invite = InviteId::try_from(1_i64).unwrap();
+        assert_eq!(invite.encode().as_str(), "17bc37uX6He");
+        assert_eq!(InviteId::decode("17bc37uX6He").unwrap(), invite);
     }
 }

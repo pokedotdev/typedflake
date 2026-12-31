@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+### Added
+
+- `scramble` option, which makes the text of `encode()` and `SerdeEncoded` look random. `Scramble::unkeyed` only changes how it looks; `Scramble::new` takes a secret key and hides when IDs were created. The integer and types without the option are unchanged.
+
+### Changed
+
+- Comparing `Encoded` values is faster, and each ID type adds less code to the program.
+
 ## [0.4.1](https://github.com/pokedotdev/typedflake/compare/v0.4.0...v0.4.1) - 2026-12-31
 
 Documentation only; the code is unchanged.

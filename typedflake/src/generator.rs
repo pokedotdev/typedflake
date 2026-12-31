@@ -1,5 +1,6 @@
 //! ID generation handles.
 
+use core::any::TypeId;
 use core::fmt;
 use core::marker::PhantomData;
 use std::sync::Arc;
@@ -44,7 +45,7 @@ impl<I: Id> Generator<I> {
         let packed = node::pack_checked(node, layout.node_bits)?;
 
         Ok(Self {
-            state: state::shared::<I>(packed),
+            state: state::shared(TypeId::of::<I>(), packed),
             node: packed << layout.node_shift,
             _id: PhantomData,
         })
