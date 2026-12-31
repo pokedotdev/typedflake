@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+## [0.4.1](https://github.com/pokedotdev/typedflake/compare/v0.4.0...v0.4.1) - 2026-12-31
+
+Documentation only; the code is unchanged.
+
+### Changed
+
+- The README is organized by task, with a cheat sheet, a table of generation errors and what to do about them, and a list to check before production.
+- The migration guide says where to start when upgrading across several versions.
+
+### Fixed
+
+- Links from the README on crates.io to the example application, the migration guide, and the license.
+
 ## [0.4.0](https://github.com/pokedotdev/typedflake/compare/v0.3.0...v0.4.0) - 2026-12-30
 
 See [MIGRATION.md](MIGRATION.md) for how to move from 0.3. The format of IDs is unchanged.
