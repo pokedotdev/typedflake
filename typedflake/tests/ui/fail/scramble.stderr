@@ -1,0 +1,20 @@
+error: `scramble` requires `alphabet`; it changes the text that `encode` writes
+ --> tests/ui/fail/scramble.rs:3:36
+  |
+3 | #[typedflake(epoch = "2025-01-01", scramble = typedflake::Scramble::unkeyed("user"))]
+  |                                    ^^^^^^^^
+
+error: duplicate `scramble` option
+  --> tests/ui/fail/scramble.rs:10:5
+   |
+10 |     scramble = typedflake::Scramble::unkeyed("order"),
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+  --> tests/ui/fail/scramble.rs:14:76
+   |
+14 | #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::BASE58, scramble = "user")]
+   | ---------------------------------------------------------------------------^^^^^^--
+   | |                                                                          |
+   | |                                                                          expected `Scramble`, found `&str`
+   | expected due to this

@@ -10,6 +10,7 @@ use core::hash::{Hash, Hasher};
 use core::ops::Deref;
 
 use crate::id::{self, Id, InvalidId, Repr};
+use crate::scramble::Scramble;
 
 /// Characters an alphabet may use: printable ASCII without the space.
 const FIRST_CHAR: u8 = b'!';
@@ -47,7 +48,8 @@ const MAX_ENCODED_LEN: usize = 64;
 ///
 /// Every ID of a type encodes to the same number of characters. When the
 /// alphabet lists its characters in ascending ASCII order, as the presets do,
-/// encoded IDs sort the same way the IDs do.
+/// encoded IDs sort the same way the IDs do, unless the ID type also has a
+/// [`Scramble`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Alphabet {
     chars: [u8; MAX_CHARS],
@@ -208,21 +210,42 @@ pub trait EncodedId: Id {
     #[doc(hidden)]
     const __BASE: u64 = Self::ALPHABET.base as u64;
 
+    #[doc(hidden)]
+    const __SCRAMBLE: Option<Scramble> = None;
+
+    /// Bits that scrambling permutes: all those the format assigns, and no
+    /// others, so that scrambled values still fit the format.
+    #[doc(hidden)]
+    const __SCRAMBLED_BITS: u32 = u64::BITS - Self::__LAYOUT.raw_max.leading_zeros();
+
     /// Writes the ID in its alphabet, without allocating.
     ///
     /// Every ID of the type has the same length: shorter values are padded
-    /// with the alphabet's first character.
+    /// with the alphabet's first character. The text sorts like the IDs only
+    /// if the alphabet is in ascending order and the type has no [`Scramble`].
     #[must_use]
     fn encode(self) -> Encoded {
-        const { &Self::ALPHABET }.encode(Self::__BASE, Self::__ENCODED_LEN, self.get().__bits())
+        let mut value = self.get().__bits();
+        if let Some(scramble) = const { &Self::__SCRAMBLE } {
+            value = scramble.apply(Self::__SCRAMBLED_BITS, value);
+        }
+        const { &Self::ALPHABET }.encode(Self::__BASE, Self::__ENCODED_LEN, value)
     }
 
     /// Reads an ID written by [`encode`](Self::encode).
     ///
     /// Only that exact form is accepted, so each ID has a single encoding.
     fn decode(text: &str) -> Result<Self, DecodeIdError> {
-        let raw = const { &Self::ALPHABET }.decode(Self::__BASE, Self::__ENCODED_LEN, text)?;
-        Ok(id::from_u64(raw)?)
+        let value = const { &Self::ALPHABET }.decode(Self::__BASE, Self::__ENCODED_LEN, text)?;
+        // Checked before unscrambling, which ignores bits outside the format:
+        // otherwise several texts would decode to the same ID.
+        let id = id::from_u64(value)?;
+        match const { &Self::__SCRAMBLE } {
+            None => Ok(id),
+            Some(scramble) => Ok(id::from_u64(
+                scramble.invert(Self::__SCRAMBLED_BITS, value),
+            )?),
+        }
     }
 }
 

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use typedflake::{Alphabet, typedflake};
+use typedflake::{Alphabet, Scramble, typedflake};
 
 #[typedflake(epoch = "2025-01-01")]
 #[derive(typedflake::Serde)]
@@ -28,6 +28,14 @@ pub struct LinkId(i64);
 )]
 #[derive(typedflake::SerdeEncoded)]
 pub struct ReducedLinkId(i64);
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::unkeyed("invite"),
+)]
+#[derive(typedflake::SerdeEncoded)]
+pub struct InviteId(i64);
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct User {
@@ -160,6 +168,16 @@ fn encoded_ids_serialize_as_their_encoded_text() {
 
     let bytes = bincode::serialize(&id).unwrap();
     assert_eq!(bincode::deserialize::<LinkId>(&bytes).unwrap(), id);
+}
+
+#[test]
+fn scrambled_ids_serialize_as_their_scrambled_text() {
+    let id = InviteId::try_from(1_i64).unwrap();
+    assert_eq!(serde_json::to_string(&id).unwrap(), r#""AwCHh75Evum""#);
+    assert_eq!(
+        serde_json::from_str::<InviteId>(r#""AwCHh75Evum""#).unwrap(),
+        id
+    );
 }
 
 #[test]

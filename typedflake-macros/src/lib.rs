@@ -35,6 +35,9 @@ mod util;
 ///   parts. Defaults to a plain `u32` node number.
 /// - `alphabet = CONSTANT`: an `Alphabet` for a compact text form. Adds
 ///   `encode` and `decode`, and implements `EncodedId`.
+/// - `scramble = CONSTANT`: a `Scramble` that makes that text look random.
+///   Requires `alphabet`. `Display`, `Debug`, and the `Serde` derive still show
+///   the integer.
 ///
 /// # Generated items
 ///

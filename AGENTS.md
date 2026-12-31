@@ -50,6 +50,7 @@ Each ID is a newtype declared with `#[typedflake(...)]`. The attribute implement
 | `init` and default nodes | `typedflake/src/global.rs` |
 | Clock access and its test mock | `typedflake/src/clock.rs` |
 | Alphabets, `encode`, and `decode` | `typedflake/src/encoding.rs` |
+| Scrambling of encoded text, whose output is frozen | `typedflake/src/scramble.rs` |
 | Serde and `postgres-types` behavior | `typedflake/src/integrations/` |
 | What the attribute accepts and generates | `typedflake-macros/src/id.rs` |
 | The `TypedNode` derive | `typedflake-macros/src/node.rs` |

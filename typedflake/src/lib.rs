@@ -39,6 +39,7 @@
 //! - [`TypedNode`](macro@TypedNode): nodes with several named parts.
 //! - [`Generator`]: generating without [`init`].
 //! - [`Alphabet`]: short text for URLs.
+//! - [`Scramble`]: short text that does not show when an ID was created.
 //!
 //! The [README](https://github.com/pokedotdev/typedflake#readme) is a guide with
 //! an example for each task.
@@ -79,6 +80,7 @@ mod global;
 mod id;
 mod integrations;
 mod node;
+mod scramble;
 mod state;
 
 pub use encoding::{Alphabet, DecodeIdError, Encoded, EncodedId};
@@ -87,6 +89,7 @@ pub use generator::{GenerateError, Generator};
 pub use global::{InitError, init};
 pub use id::{Id, InvalidId, ParseIdError, Parts, Repr};
 pub use node::{Node, NodeError};
+pub use scramble::Scramble;
 pub use typedflake_macros::{Postgres, Serde, SerdeEncoded, SqlxPostgres, TypedNode, typedflake};
 
 /// Support for generated code. Not part of the public interface.
@@ -152,6 +155,19 @@ struct MigrationDoctests;
 /// struct LinkId(i64);
 /// ```
 ///
+/// So does a scramble key that is too short to be a secret:
+///
+/// ```compile_fail,E0080
+/// use typedflake::{Alphabet, Scramble, typedflake};
+///
+/// #[typedflake(
+///     epoch = "2025-01-01",
+///     alphabet = Alphabet::BASE58,
+///     scramble = Scramble::new(42, "link"),
+/// )]
+/// struct LinkId(i64);
+/// ```
+///
 /// Code next to the declaration cannot skip validation, neither by building
 /// the ID directly nor by assigning its field:
 ///
@@ -197,7 +213,7 @@ struct MigrationDoctests;
 /// The same declarations compile once corrected:
 ///
 /// ```
-/// use typedflake::{Alphabet, typedflake};
+/// use typedflake::{Alphabet, Scramble, typedflake};
 ///
 /// #[typedflake(epoch = "2025-01-01")]
 /// struct UserId(i64);
@@ -208,6 +224,13 @@ struct MigrationDoctests;
 ///
 /// #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::new("abc"))]
 /// struct LinkId(i64);
+///
+/// #[typedflake(
+///     epoch = "2025-01-01",
+///     alphabet = Alphabet::BASE58,
+///     scramble = Scramble::new(0x8f3a1c5e7b902d4466aa01ff39c2d7e1, "link"),
+/// )]
+/// struct ScrambledLinkId(i64);
 /// # let _ = (next, EPOCH);
 /// ```
 #[cfg(doctest)]

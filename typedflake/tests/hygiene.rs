@@ -24,6 +24,7 @@ mod shadowed {
         epoch = "2025-01-01",
         node = AppNode,
         alphabet = typedflake::Alphabet::BASE62,
+        scramble = typedflake::Scramble::unkeyed("user"),
     )]
     pub struct UserId(i64);
 }

@@ -1,7 +1,7 @@
 //! The primary usage patterns, compiled together.
 
 
-use typedflake::{Alphabet, BitLayout, Encoded, Epoch, Format, Generator, Parts, TypedNode, typedflake};
+use typedflake::{Alphabet, BitLayout, Encoded, Epoch, Format, Generator, Parts, Scramble, TypedNode, typedflake};
 
 pub const APP_IDS: Format = Format {
     epoch: Epoch::from_date(2025, 1, 1),
@@ -10,6 +10,14 @@ pub const APP_IDS: Format = Format {
         node: 10,
         sequence: 12,
     },
+};
+
+pub const SCRAMBLE: Scramble = Scramble::unkeyed("shared");
+
+// A key read from a string, as `env!` gives it.
+const KEY: u128 = match u128::from_str_radix("8f3a1c5e7b902d4466aa01ff39c2d7e1", 16) {
+    Ok(key) => key,
+    Err(_) => panic!("the key must be 32 hexadecimal digits"),
 };
 
 pub const SHARED_BITS: BitLayout = BitLayout {
@@ -68,6 +76,16 @@ mod ids {
 
     #[typedflake(format = APP_IDS, node = AppNode, alphabet = FRIENDLY)]
     pub struct InviteId(u64);
+
+    #[typedflake(format = APP_IDS, alphabet = FRIENDLY, scramble = SCRAMBLE)]
+    pub struct SharedScrambleId(i64);
+
+    #[typedflake(
+        format = APP_IDS,
+        scramble = Scramble::new(KEY, "private"),
+        alphabet = Alphabet::BASE58,
+    )]
+    pub struct PrivateId(i64);
 }
 
 use ids::*;
@@ -133,6 +151,10 @@ fn encoded() -> Result<(), Box<dyn std::error::Error>> {
 
     let invite = InviteId::try_from(1_u64)?;
     let _same = InviteId::decode(&invite.encode())?;
+
+    let _shared = SharedScrambleId::try_from(1_i64)?.encode();
+    let private = PrivateId::try_from(1_i64)?;
+    let _same = PrivateId::decode(&private.encode())?;
     Ok(())
 }
 

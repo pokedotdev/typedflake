@@ -54,6 +54,7 @@ Two choices here matter in production:
 | Build from either integer type | `UserId::try_from(raw)?` |
 | Write and read decimal text | `id.to_string()` and `text.parse::<UserId>()?` |
 | Write and read short text | `id.encode()` and `UserId::decode(text)?`, with an [alphabet](#short-text-for-urls) |
+| Hide what the short text shows | [`scramble`](#hiding-what-an-id-shows) |
 | Know when it was created | `id.created_at()` or `id.unix_millis()` |
 | Find IDs by creation time | `UserId::first_at(unix_millis)` |
 | See the time, node, and sequence inside | `id.parts()` |
@@ -318,7 +319,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 All the IDs of a type have the same length, and each ID has exactly one text. `to_string()`, Serde, and the database keep using the number, unless you derive [`SerdeEncoded`](#serde).
 
-This is not encryption: anyone can decode an ID and see when it was created.
+This is not encryption: anyone can decode an ID and see when it was created, unless you [hide it](#hiding-what-an-id-shows).
 
 | Alphabet | Characters | Length of an `i64` ID |
 | --- | --- | --- |
@@ -342,6 +343,58 @@ pub struct InviteId(i64);
 ```
 
 List the characters in ASCII order if you want the text to sort like the IDs. For code that works with any ID that has an alphabet, use the `typedflake::EncodedId` trait.
+
+### Hiding what an ID shows
+
+IDs created close together have similar text, and small ones, such as those imported from another system, start with a row of zeros. To make them all look random, add `scramble`:
+
+```rust
+use typedflake::{Alphabet, Scramble, typedflake};
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::unkeyed("invite"),
+)]
+pub struct InviteId(i64);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let id = InviteId::from_raw(1)?;
+
+    assert_eq!(id.encode().as_str(), "AwCHh75Evum"); // Without it: "11111111112".
+    assert_eq!(InviteId::decode("AwCHh75Evum")?, id);
+
+    assert_eq!(id.get(), 1); // The ID is the same, also in the database.
+    Ok(())
+}
+```
+
+`"invite"` is a label. Give each type its own, so that the same number gets different text in each.
+
+| To | Use |
+| --- | --- |
+| Only change how the text looks | `Scramble::unkeyed("invite")`. Anyone can undo it. |
+| Hide when IDs were created and how many there are | `Scramble::new(KEY, "invite")`, with a secret key |
+
+Create the key once, with `openssl rand -hex 16`, and keep it out of the code. This reads it from an environment variable when you compile:
+
+```rust,ignore
+const KEY: u128 = match u128::from_str_radix(env!("ID_KEY"), 16) {
+    Ok(key) => key,
+    Err(_) => panic!("ID_KEY must be 32 hexadecimal digits"),
+};
+```
+
+Before you use it:
+
+- **Never change the key or the label** of a type whose text is already in use, and do not add `scramble` to one. Old text would decode to other IDs, usually without an error.
+- **Write IDs with `encode()` or `SerdeEncoded`.** `to_string()`, `{id}`, `{id:?}`, and the `Serde` derive still show the number.
+- **The key is inside the compiled program.** Do not use it in one you give to others, like a browser or mobile app.
+- **Keep checking permissions.** Made-up text can decode to a valid ID.
+- **The text no longer sorts like the IDs.** Sort by the ID instead.
+- **Keep enough bits.** If a type has few possible IDs, someone can try them all.
+
+The first character is less varied than the rest. In base 36 it is always `0` or `1` for an `i64` with the default layout, so prefer base 58 or 62.
 
 ## Serde and databases
 
@@ -488,6 +541,7 @@ Both database derives need `i64` IDs, because PostgreSQL has no unsigned 64-bit 
 - **Give each running process its own node.** This is what keeps IDs unique, including while a deployment replaces old instances with new ones.
 - **Keep the clocks in sync.** If a clock goes back while the process is stopped, IDs can repeat after it restarts.
 - **Do not change the epoch, the bits, or the node fields** of an ID you have already stored.
+- **Do not change the key or label of a [`scramble`](#hiding-what-an-id-shows)** whose text is already in links or other systems.
 - **Generate after `fork()`, not before.** The child would continue with the parent's node and counter. Give it its own node.
 - **Use a fixed set of nodes.** Each one you generate with keeps a little memory until the process exits, so do not make one per request.
 - **Do not compare numbers across types.** A `UserId` and an `OrderId` can hold the same number.
@@ -510,6 +564,8 @@ Measured with `cargo bench -p typedflake --bench performance` on an AMD Ryzen 7 
 | `parse()` | 12 ns |
 | `encode()`, base 62 | 8 ns |
 | `decode()`, base 62 | 14 ns |
+| `encode()`, base 62 with `scramble` | 73 ns |
+| `decode()`, base 62 with `scramble` | 80 ns |
 
 ## License
 

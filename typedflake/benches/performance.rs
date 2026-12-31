@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Instant;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use typedflake::{Alphabet, Parts, TypedNode, typedflake};
+use typedflake::{Alphabet, Parts, Scramble, TypedNode, typedflake};
 
 /// Default layout: 4096 IDs per millisecond.
 #[typedflake(epoch = "2025-01-01")]
@@ -31,6 +31,13 @@ pub struct TypedId(i64);
 
 #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::BASE62)]
 pub struct Base62Id(i64);
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE62,
+    scramble = Scramble::unkeyed("bench"),
+)]
+pub struct ScrambledId(i64);
 
 /// A power-of-two base, for comparison with base 62.
 #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::BASE64_URL)]
@@ -123,6 +130,14 @@ fn values(c: &mut Criterion) {
     group.bench_function("encode_base62", |b| b.iter(|| black_box(base62).encode()));
     group.bench_function("decode_base62", |b| {
         b.iter(|| Base62Id::decode(black_box(base62_text.as_str())).unwrap())
+    });
+    let scrambled = ScrambledId::try_from(id.get()).unwrap();
+    let scrambled_text = scrambled.encode();
+    group.bench_function("encode_scrambled", |b| {
+        b.iter(|| black_box(scrambled).encode())
+    });
+    group.bench_function("decode_scrambled", |b| {
+        b.iter(|| ScrambledId::decode(black_box(scrambled_text.as_str())).unwrap())
     });
     let base64 = Base64Id::try_from(id.get()).unwrap();
     let base64_text = base64.encode();

@@ -32,7 +32,7 @@ error: duplicate `epoch` option
 24 | #[typedflake(epoch = "2025-01-01", epoch = "2025-01-02")]
    |                                    ^^^^^^^^^^^^^^^^^^^^
 
-error: unknown option; expected `epoch`, `bits`, `format`, `node`, or `alphabet`
+error: unknown option; expected `epoch`, `bits`, `format`, `node`, `alphabet`, or `scramble`
   --> tests/ui/fail/options.rs:27:36
    |
 27 | #[typedflake(epoch = "2025-01-01", layout = (41, 10, 12))]
