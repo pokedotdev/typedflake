@@ -13,6 +13,7 @@ mod shadowed {
     pub struct Err;
     pub struct String;
     pub struct Validated;
+    pub struct scramble;
 
     #[derive(Clone, Copy, typedflake::TypedNode)]
     pub struct AppNode {

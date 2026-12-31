@@ -392,7 +392,10 @@ mod tests {
 
     #[test]
     fn labels_can_be_up_to_255_bytes() {
-        let _ = Scramble::unkeyed(&"a".repeat(255));
+        let label = "a".repeat(255);
+        let scramble = Scramble::unkeyed(&label);
+        // The last byte counts too.
+        assert_ne!(scramble.subkey, Scramble::unkeyed(&label[1..]).subkey);
     }
 
     #[test]
@@ -405,6 +408,11 @@ mod tests {
     #[should_panic(expected = "must not be empty")]
     fn empty_labels_are_rejected() {
         let _ = Scramble::unkeyed("");
+    }
+
+    #[test]
+    fn a_key_with_any_upper_bit_is_accepted() {
+        let _ = Scramble::new(1 << 64, "user");
     }
 
     #[test]

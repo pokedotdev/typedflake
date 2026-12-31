@@ -380,10 +380,12 @@ Create the key once, with `openssl rand -hex 16`, and keep it out of the code. T
 
 ```rust,ignore
 const KEY: u128 = match u128::from_str_radix(env!("ID_KEY"), 16) {
-    Ok(key) => key,
-    Err(_) => panic!("ID_KEY must be 32 hexadecimal digits"),
+    Ok(key) if env!("ID_KEY").len() == 32 => key,
+    _ => panic!("ID_KEY must be 32 hexadecimal digits"),
 };
 ```
+
+Set the variable wherever the code is compiled, including CI and your editor, or the build fails. Outside production, use another key. Do not add a default: a production build that lacks the real key would use it without telling you.
 
 Before you use it:
 

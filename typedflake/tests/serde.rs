@@ -37,6 +37,14 @@ pub struct ReducedLinkId(i64);
 #[derive(typedflake::SerdeEncoded)]
 pub struct InviteId(i64);
 
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::unkeyed("invite"),
+)]
+#[derive(typedflake::Serde)]
+pub struct DecimalInviteId(i64);
+
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct User {
     id: UserId,
@@ -176,6 +184,14 @@ fn scrambled_ids_serialize_as_their_scrambled_text() {
     assert_eq!(serde_json::to_string(&id).unwrap(), r#""AwCHh75Evum""#);
     assert_eq!(
         serde_json::from_str::<InviteId>(r#""AwCHh75Evum""#).unwrap(),
+        id
+    );
+
+    // `Serde` keeps the decimal form.
+    let id = DecimalInviteId::try_from(1_i64).unwrap();
+    assert_eq!(serde_json::to_string(&id).unwrap(), r#""1""#);
+    assert_eq!(
+        serde_json::from_str::<DecimalInviteId>(r#""1""#).unwrap(),
         id
     );
 }

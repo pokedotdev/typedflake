@@ -237,8 +237,8 @@ pub trait EncodedId: Id {
     /// Only that exact form is accepted, so each ID has a single encoding.
     fn decode(text: &str) -> Result<Self, DecodeIdError> {
         let value = const { &Self::ALPHABET }.decode(Self::__BASE, Self::__ENCODED_LEN, text)?;
-        // Checked before unscrambling, which ignores bits outside the format:
-        // otherwise several texts would decode to the same ID.
+        // Checked before unscrambling, which needs a value that fits the
+        // format, and so that the error reports the value in the text.
         let id = id::from_u64(value)?;
         match const { &Self::__SCRAMBLE } {
             None => Ok(id),

@@ -115,11 +115,15 @@ fn only_the_encoded_text_is_scrambled() {
 #[test]
 fn text_outside_the_format_is_rejected_before_unscrambling() {
     // `cgzh6phq8` is 2^45 in base 36, the first value that does not fit.
-    for text in ["cgzh6phq8", "zzzzzzzzz"] {
-        assert!(matches!(
+    // The error reports the value in the text, not an unscrambled one.
+    for (text, value) in [("cgzh6phq8", 1 << 45), ("zzzzzzzzz", 36_u64.pow(9) - 1)] {
+        assert_eq!(
             ReducedId::decode(text),
-            Err(DecodeIdError::Invalid(InvalidId::ReservedBits { .. }))
-        ));
+            Err(DecodeIdError::Invalid(InvalidId::ReservedBits {
+                value,
+                max: (1 << 45) - 1
+            }))
+        );
     }
     assert_eq!(
         "cgzh6phq8".len(),

@@ -408,9 +408,11 @@ fn generate(input: &DeriveInput, field_ty: &Type, repr: Repr, args: &Args) -> To
         quote! {
             const __SCRAMBLE: ::core::option::Option<#tf::Scramble> = {
                 // Typed on its own so that a mismatch is reported against
-                // `Scramble`, not against the argument of `Some`.
-                let scramble: #tf::Scramble = #scramble;
-                ::core::option::Option::Some(scramble)
+                // `Scramble`, not against the argument of `Some`. Prefixed
+                // because a constant or unit struct of the same name, where
+                // the ID is declared, would turn the binding into a pattern.
+                let __typedflake_scramble: #tf::Scramble = #scramble;
+                ::core::option::Option::Some(__typedflake_scramble)
             };
         }
     });
