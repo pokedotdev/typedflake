@@ -1,5 +1,5 @@
-//! This crate knows `typedflake` only as `tf` and `sqlx` only as `db`. Every macro must still expand
-//! to paths that resolve.
+//! This crate knows `typedflake` only as `tf` and `sqlx` only as `db`.
+//! Every macro must still expand to paths that resolve.
 
 use tf::{Alphabet, TypedNode, typedflake};
 

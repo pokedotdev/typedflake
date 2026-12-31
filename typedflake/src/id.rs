@@ -184,8 +184,9 @@ impl<I, R: Default> Default for Validated<I, R> {
 ///
 /// The attribute implements this trait; it is not meant to be implemented by
 /// hand. Its supertraits are the ones every ID type has, so generic code can
-/// print, compare, hash, parse, and convert IDs without further bounds. Every method is also generated as an inherent method, so the trait
-/// only needs importing for code that is generic over ID types:
+/// print, compare, hash, parse, and convert IDs without further bounds. Every
+/// method is also generated as an inherent method, so the trait only needs
+/// importing for code that is generic over ID types:
 ///
 /// ```
 /// use typedflake::{Id, typedflake};

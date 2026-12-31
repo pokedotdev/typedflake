@@ -1,8 +1,12 @@
-# Migrating from 0.3 to 0.4
+# Upgrading TypedFlake
 
-The format of IDs is the same, so stored IDs are unaffected.
+If you are several versions behind, start with the section for your version and work up to the newest one, which is first. The code here compiles with the current version.
 
-`typedflake::SqlxPostgres` now uses the `sqlx` that your own crate depends on, either 0.8 or 0.9. Each crate that uses the derive needs `sqlx` in its `Cargo.toml`, with the `postgres` feature:
+The number inside an ID has never changed meaning: IDs you have stored stay valid if you declare the same epoch, bits, and node fields.
+
+## From 0.3 to 0.4
+
+Only projects that use `typedflake::SqlxPostgres` have something to do. The derive now uses your own `sqlx`, 0.8 or 0.9, so every crate with the derive needs `sqlx` and its `postgres` feature in `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -10,11 +14,9 @@ sqlx = { version = "0.9", features = ["postgres"] }
 typedflake = { version = "0.4", features = ["sqlx-postgres"] }
 ```
 
-Before, `typedflake` enabled that feature for you. Moving to SQLx 0.9 needs no change to your ID types.
+Before, `typedflake` enabled that feature for you. You can move to SQLx 0.9 whenever you like, without touching your ID types.
 
-# Migrating from 0.2 to 0.3
-
-The format of IDs is the same, so stored IDs are unaffected.
+## From 0.2 to 0.3
 
 | 0.2 | 0.3 |
 | --- | --- |
@@ -24,16 +26,16 @@ The format of IDs is the same, so stored IDs are unaffected.
 | `GenerateError::Clock(_)` | `GenerateError::ClockBeforeEpoch { behind_millis }` |
 | `ClockBeforeEpoch { now_unix_millis, epoch_unix_millis }` | `ClockBeforeEpoch { behind_millis }` |
 | `GenerateError::ClockRollback` for any step back | Only for more than 10 ms; smaller steps continue from the last timestamp |
-| `UserId(raw)` and `id.0` in the declaring module | `UserId::try_from(raw)` and `id.get()` |
+| `UserId(raw)` and `id.0` in the declaring module | `UserId::from_raw(raw)` and `id.get()` |
 | Attributes on the field of an ID were ignored | A compile error; put them on the struct |
 
 Third-party derives that need the integer inside the ID, such as schema generators, no longer compile on ID types, because they could skip validation. Implement those traits by hand with `get()` and `try_from()`.
 
-# Migrating from 0.1 to 0.2
+## From 0.1 to 0.2
 
-0.2 is a redesign. IDs declared one way in 0.1 must be declared again in 0.2, but **IDs already stored keep their values and meaning** if you follow the [format section](#keep-reading-existing-ids) below.
+0.2 is a redesign, so you will declare your ID types again. **IDs you have stored keep their values and meaning** if you follow [Keep reading existing IDs](#keep-reading-existing-ids).
 
-## What changed
+### What changed
 
 | 0.1 | 0.2 |
 | --- | --- |
@@ -61,11 +63,11 @@ Third-party derives that need the integer inside the ID, such as schema generato
 
 Serde output is unchanged: IDs are still decimal strings. Input now also accepts integers.
 
-## Keep reading existing IDs
+### Keep reading existing IDs
 
 The format of an ID type is its epoch, its bit widths, and the order of its node fields. Keep those and stored IDs keep their meaning.
 
-### Default 0.1 IDs
+#### Default 0.1 IDs
 
 The 0.1 default was a `u64` with 42 timestamp bits, 5 worker bits, 5 process bits, 12 sequence bits, and the epoch 2025-01-01. Either declaration below reads those IDs unchanged.
 
@@ -103,7 +105,7 @@ The bit positions are the same, with the top bit reserved as the sign. Existing 
 
 Moving the column from an unsigned to a signed type is a change in your database, not something this crate does for you.
 
-### Custom 0.1 configurations
+#### Custom 0.1 configurations
 
 Translate the old `Config` field by field:
 
@@ -121,10 +123,10 @@ For the removed presets, that gives:
 
 All 0.1 layouts used the full 64 bits, so they need `u64` unless the top bit is still zero for every ID you have and will read.
 
-## Behavior to review
+### Behavior to review
 
 - **Startup.** `UserId::generate()` no longer falls back to worker 0 and process 0. Without `typedflake::init`, it returns `GenerateError::NotInitialized`.
 - **Error handling.** Generation returns `Result`. Decide per call site whether to propagate, retry, or use a waiting variant.
 - **Sequence exhaustion.** 0.1 waited for the next millisecond inside `generate()`. To keep that, call `generate_blocking()` or, in async code, `generate_async()`.
-- **Clock rollback.** A clock behind the last generated ID is now an error that clears on its own once the clock catches up.
+- **Clock rollback.** A clock behind the last generated ID is now an error that clears on its own once the clock catches up. Since 0.3, only a clock more than 10 ms behind is an error.
 - **Validation.** Negative `i64` values and values with reserved bits are rejected everywhere, including Serde and database decoding.
