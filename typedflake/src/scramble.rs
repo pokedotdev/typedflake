@@ -6,9 +6,11 @@
 //! bijection for every width by construction.
 //!
 //! The hash is SipHash-2-4, a keyed pseudorandom function with published test
-//! vectors. Six rounds are the fewest with a security proof against someone who
-//! can both see chosen IDs encoded and submit chosen text (Patarin, "Security
-//! of Random Feistel Schemes with 5 or More Rounds", CRYPTO 2004).
+//! vectors. Against someone who can both see chosen IDs encoded and submit
+//! chosen text, four rounds are proven only well below 2^(h/2) texts, where h is
+//! the bits in a half: about 65,000 for the default layout. Six are the fewest
+//! proven well below 2^h (Patarin, "Security of Random Feistel Schemes with 5 or
+//! More Rounds", CRYPTO 2004), assuming an ideal hash and equal halves.
 //!
 //! **The output is frozen.** Text written with it lives in links and other
 //! systems, so a different algorithm needs a new constructor, not a change here.
@@ -55,7 +57,9 @@ const MAX_LABEL_LEN: usize = 255;
 ///
 /// Scrambled text does not sort like the IDs do, and it does not replace access
 /// checks: made-up text often decodes to a valid ID. An ID type with few bits
-/// cannot be private, since all its values can be tried.
+/// cannot be private, since all its values can be tried. Neither is the order of
+/// IDs if something else shows it, such as a public list sorted by ID or an
+/// endpoint that accepts any ID as a cursor.
 #[derive(Clone, Copy)]
 pub struct Scramble {
     /// Derived from the key and label, so the key itself is not kept.

@@ -39,7 +39,8 @@
 //! - [`TypedNode`](macro@TypedNode): nodes with several named parts.
 //! - [`Generator`]: generating without [`init`].
 //! - [`Alphabet`]: short text for URLs.
-//! - [`Scramble`]: short text that does not show when an ID was created.
+//! - [`Scramble`]: short text that looks random, and with a secret key hides
+//!   when an ID was created.
 //!
 //! The [README](https://github.com/pokedotdev/typedflake#readme) is a guide with
 //! an example for each task.

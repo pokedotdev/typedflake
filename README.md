@@ -319,7 +319,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 All the IDs of a type have the same length, and each ID has exactly one text. `to_string()`, Serde, and the database keep using the number, unless you derive [`SerdeEncoded`](#serde).
 
-This is not encryption: anyone can decode an ID and see when it was created, unless you [hide it](#hiding-what-an-id-shows).
+This is not encryption: anyone can decode an ID and see when it was created, unless you [hide it with a secret key](#hiding-what-an-id-shows).
 
 | Alphabet | Characters | Length of an `i64` ID |
 | --- | --- | --- |
@@ -392,9 +392,10 @@ Before you use it:
 - **Never change the key or the label** of a type whose text is already in use, and do not add `scramble` to one. Old text would decode to other IDs, usually without an error.
 - **Write IDs with `encode()` or `SerdeEncoded`.** `to_string()`, `{id}`, `{id:?}`, and the `Serde` derive still show the number.
 - **The key is inside the compiled program.** Do not use it in one you give to others, like a browser or mobile app.
-- **Keep checking permissions.** Made-up text can decode to a valid ID.
-- **The text no longer sorts like the IDs.** Sort by the ID instead.
-- **Keep enough bits.** If a type has few possible IDs, someone can try them all.
+- **Keep checking permissions.** Made-up text can decode to a valid ID. Answer the same for an ID that does not exist and one that is not allowed.
+- **The text no longer sorts like the IDs.** Sort by the ID, but not in a public list if the order must stay hidden.
+- **Do not show the order in another way.** If an endpoint takes any ID as a cursor, like `?after=`, its results tell which IDs are older. Accept only cursors you gave to that user, for example signed ones.
+- **Keep enough bits.** The default layout has plenty. With 40 bits and a million IDs, one in a million made-up texts is a real ID, enough to estimate how many there are.
 
 The first character is less varied than the rest. In base 36 it is always `0` or `1` for an `i64` with the default layout, so prefer base 58 or 62.
 
