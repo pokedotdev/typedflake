@@ -6,13 +6,7 @@
 
 Snowflake-style IDs for Rust, where every kind of ID is its own type.
 
-- **One type per ID.** `UserId` and `OrderId` cannot be mixed up.
-- **Sortable by time.** Newer IDs are larger.
-- **Fits your database.** IDs are `i64` and never negative, ready for a `BIGINT` column.
-- **Works across servers.** Each process generates its own IDs, with no coordination.
-- **Custom formats.** Choose the epoch and the bit layout, checked at compile time.
-- **Text encoding.** Base 62 for URLs, or any alphabet you define.
-- **Optional integrations.** Serde, SQLx (PostgreSQL), and `postgres-types`.
+A Snowflake ID is a 64-bit number made of the time, the process that created it, and a counter. Your servers can create them without asking a database or each other, and newer IDs are larger. TypedFlake makes `UserId` and `OrderId` different types, so the compiler catches you when you mix them up.
 
 ## Quick start
 
@@ -31,10 +25,10 @@ pub struct UserId(i64);
 pub struct OrderId(i64);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Once, during application startup.
+    // Once, when the application starts.
     typedflake::init(17)?;
 
-    // Anywhere in the application.
+    // Anywhere after that.
     let user_id = UserId::generate()?;
     let order_id = OrderId::generate()?;
 
@@ -43,40 +37,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`17` is the **node**: a number that identifies this process. Give each running instance of your application a different one (a replica index, a configured value), so two instances never produce the same ID.
+Two choices here matter in production:
 
-## Declaring IDs
+- **The node, `17`, identifies this process.** Give every running instance a different number, from 0 to 1023 by default. Two instances with the same node can create the same ID.
+- **The epoch is the date your IDs count from.** Pick one shortly before your first ID and never change it, or your existing IDs will mean something else.
 
-Put `#[typedflake(...)]` on a tuple struct with one private `i64` or `u64` field, above any `#[derive]`. The type already comes with `Debug`, `Display`, `FromStr`, `Clone`, `Copy`, comparison, and hashing, so do not derive those again.
+## Cheat sheet
 
-An ID packs three fields into one integer:
+| To | Use |
+| --- | --- |
+| Create an ID | `UserId::generate()?` |
+| Create an ID, waiting if this millisecond is full | `UserId::generate_blocking()?` or `UserId::generate_async().await?` |
+| Create IDs without `init` | `UserId::generator(17)?.generate()?` |
+| Get the integer | `id.get()` |
+| Build from its integer | `UserId::from_raw(raw)?`, also in a `const` |
+| Build from either integer type | `UserId::try_from(raw)?` |
+| Write and read decimal text | `id.to_string()` and `text.parse::<UserId>()?` |
+| Write and read short text | `id.encode()` and `UserId::decode(text)?`, with an [alphabet](#short-text-for-urls) |
+| Know when it was created | `id.created_at()` or `id.unix_millis()` |
+| Find IDs by creation time | `UserId::first_at(unix_millis)` |
+| See the time, node, and sequence inside | `id.parts()` |
+| Use it with Serde or PostgreSQL | A [derive](#serde-and-databases) |
 
-```text
-[ timestamp ][ node ][ sequence ]
-```
+Anything that builds an ID checks it, so a `UserId` is always valid. You never need to import a trait to call these methods.
 
-- **timestamp**: milliseconds since your epoch.
-- **node**: which process generated the ID.
-- **sequence**: a counter within one millisecond.
+## Declaring an ID
 
-### Epoch
+Put `#[typedflake(...)]` on a struct with one private `i64` or `u64`, above any `#[derive]`.
 
-The epoch is the date your timestamps start counting from. Pick a date shortly before your first ID and never change it, because existing IDs depend on it.
+Prefer `i64`. Most databases have no unsigned integers, and these IDs are never negative.
 
-It is written as a `YYYY-MM-DD` date, at midnight UTC.
+You already get `Debug`, `Display`, `FromStr`, `Clone`, `Copy`, `Eq`, `Ord`, and `Hash`. Deriving them again is an error.
 
-### Bits
+### Changing the layout
 
-By default an ID has 10 node bits (1024 nodes), 12 sequence bits (4096 IDs per millisecond per node), and the rest for the timestamp:
+By default an ID allows 1024 nodes and 4096 IDs per millisecond on each node:
 
-| Integer | Timestamp bits | Lasts |
-| --- | --- | --- |
-| `i64` | 41 | about 69 years |
-| `u64` | 42 | about 139 years |
+| Integer | Timestamp | Node | Sequence | Lasts |
+| --- | --- | --- | --- | --- |
+| `i64` | 41 bits | 10 bits | 12 bits | about 69 years |
+| `u64` | 42 bits | 10 bits | 12 bits | about 139 years |
 
-Prefer `i64` unless you need the extra bit: most databases only have signed 64-bit integers.
-
-To choose the widths yourself, give all three:
+If that does not suit you, choose the three widths. This one lasts longer, with fewer nodes:
 
 ```rust
 use typedflake::typedflake;
@@ -88,11 +90,11 @@ use typedflake::typedflake;
 pub struct EventId(i64);
 ```
 
-The total may be less than the integer holds, which gives shorter numbers in exchange for capacity.
+They can add up to at most 63 bits for `i64` and 64 for `u64`; more is a compile error. Fewer is fine and gives shorter numbers. Like the epoch, the layout must not change once you have stored IDs.
 
-### Shared formats
+### Sharing a format
 
-Several ID types can share one format:
+To give several IDs the same epoch and layout, put them in a constant:
 
 ```rust
 use typedflake::{BitLayout, Epoch, Format, typedflake};
@@ -113,11 +115,33 @@ pub struct UserId(i64);
 pub struct OrderId(i64);
 ```
 
-A format that does not fit, such as 64 bits in an `i64`, is a compile error.
+## Choosing a node
 
-## Nodes
+The node usually comes from your deployment, such as a replica index or an environment variable:
 
-A node can be a plain number, as in the quick start, or a struct that splits the node bits into named fields:
+```rust,no_run
+use typedflake::typedflake;
+
+#[typedflake(epoch = "2025-01-01")]
+pub struct UserId(i64);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let node: u32 = std::env::var("NODE_ID")?.parse()?;
+    typedflake::init(node)?;
+
+    // Optional: fail now, not on the first ID, if the number is too large.
+    UserId::default_generator()?;
+    Ok(())
+}
+```
+
+TypedFlake does not assign nodes for you or notice when two processes share one.
+
+`init` works once per process, and calling it again is an error. Tests that share a process can ignore that: `let _ = typedflake::init(0);`.
+
+### Nodes with several parts
+
+If a process is identified by more than one number, name each part:
 
 ```rust
 use typedflake::{TypedNode, typedflake};
@@ -125,9 +149,9 @@ use typedflake::{TypedNode, typedflake};
 #[derive(Debug, Clone, Copy, TypedNode)]
 pub struct AppNode {
     #[node(bits = 5)]
-    pub worker: u8,
+    pub region: u8,
     #[node(bits = 5)]
-    pub process: u8,
+    pub worker: u8,
 }
 
 #[typedflake(epoch = "2025-01-01", node = AppNode)]
@@ -135,60 +159,21 @@ pub struct UserId(i64);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     typedflake::init(AppNode {
+        region: 3,
         worker: 17,
-        process: 1,
     })?;
 
     let id = UserId::generate()?;
-    assert_eq!(id.parts().node.worker, 17);
+    assert_eq!(id.parts().node.region, 3);
     Ok(())
 }
 ```
 
-Fields are `u8`, `u16`, or `u32`, and their bits must add up to the format's node bits. A value too large for its bits is an error.
+Fields are `u8`, `u16`, or `u32`. Their bits must add up to the node bits of the ID, and their order must not change once you have stored IDs. If some IDs use a plain number and others a struct, call `init` once for each.
 
-## Generating IDs
+### Without `init`
 
-### With a default node
-
-Call `typedflake::init(node)` once at startup, then use `generate()` anywhere:
-
-```rust
-use typedflake::typedflake;
-
-#[typedflake(epoch = "2025-01-01")]
-pub struct UserId(i64);
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    typedflake::init(17)?;
-
-    let id = UserId::generate()?;
-    Ok(())
-}
-```
-
-A plain number is checked against an ID's node bits the first time that ID needs it. To find a bad value at startup instead, ask for the default generator right after `init`:
-
-```rust
-use typedflake::typedflake;
-
-#[typedflake(epoch = "2025-01-01")]
-pub struct UserId(i64);
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    typedflake::init(17)?;
-    UserId::default_generator()?; // An error if 17 did not fit.
-    Ok(())
-}
-```
-
-If some IDs use a plain number and others a `TypedNode` struct, call `init` once for each kind of node.
-
-Calling `init` twice with the same kind of node is an error. Tests that share a process can ignore it: `let _ = typedflake::init(0);`.
-
-### With an explicit generator
-
-A generator carries its own node and does not need `init`:
+A generator carries its own node. It is cheap to clone and can be shared between threads:
 
 ```rust
 use typedflake::typedflake;
@@ -206,20 +191,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Generators are cheap to clone and safe to share between threads.
+## When `generate()` fails
 
-### When generation fails
+`generate()` never waits. It returns a `GenerateError` instead:
 
-`generate()` returns immediately and never waits. It returns an error when:
+| Error | Meaning | What to do |
+| --- | --- | --- |
+| `NotInitialized` | `init` was not called for this kind of node | Call it at startup |
+| `InvalidDefaultNode` | The node is too large for this ID | Use a smaller node or more node bits |
+| `SequenceExhausted` | This millisecond has no IDs left | Retry, or use a waiting method |
+| `ClockRollback` | The system clock went back more than 10 ms | Retry later; it recovers when the clock catches up |
+| `ClockBeforeEpoch` | The system clock is before your epoch | Fix the clock or the epoch |
+| `TimestampExhausted` | The format has run out of time | Only a new format helps, so leave enough timestamp bits from the start |
 
-- `init` was not called for this kind of node (`NotInitialized`), or its number does not fit the ID (`InvalidDefaultNode`);
-- all the IDs for the current millisecond are used (`SequenceExhausted`);
-- the system clock went back more than 10 ms (`ClockRollback`); it works again once the clock catches up;
-- the clock is before the epoch, or the timestamp bits have run out.
+Clocks often step back a few milliseconds. Up to 10 ms, generation carries on from the last timestamp, so an ID can be that far ahead of the clock.
 
-Smaller clock steps, which time synchronization makes routinely, are not an error: generation continues from the last timestamp, so an ID can be up to 10 ms ahead of the clock.
-
-To wait for the next millisecond instead of handling `SequenceExhausted` yourself:
+If you may create thousands of IDs in a burst, let TypedFlake wait for you. Both methods only wait out `SequenceExhausted`:
 
 ```rust
 use typedflake::typedflake;
@@ -228,10 +215,10 @@ use typedflake::typedflake;
 pub struct UserId(i64);
 
 async fn create_ids() -> Result<(), Box<dyn std::error::Error>> {
-    // Blocks the thread until the next millisecond.
+    // Blocks the thread.
     let id = UserId::generate_blocking()?;
 
-    // Waits on a Tokio timer (feature `tokio`).
+    // Waits on a Tokio timer. Needs the `tokio` feature.
     let id = UserId::generate_async().await?;
     Ok(())
 }
@@ -248,35 +235,30 @@ pub struct UserId(i64);
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id = UserId::generator(17)?.generate()?;
 
-    // To and from integers.
+    // Integers.
     let raw: i64 = id.get();
-    let raw: i64 = id.into();
-    let restored = UserId::from_raw(raw)?;
-    let restored = UserId::try_from(raw)?; // Also from the other integer type.
+    assert_eq!(UserId::from_raw(raw)?, id);
+    assert!(UserId::from_raw(-1).is_err());
 
-    // To and from strings.
+    // Text.
     let text = id.to_string();
-    let parsed: UserId = text.parse()?;
+    assert_eq!(text.parse::<UserId>()?, id);
 
-    // Look inside.
-    let parts = id.parts();
-    println!("{} {} {}", parts.elapsed_millis, parts.node, parts.sequence);
-    let rebuilt = UserId::from_parts(parts)?;
-
-    // When it was created.
+    // Creation time.
     let created_at: std::time::SystemTime = id.created_at();
     let unix_millis: u64 = id.unix_millis();
 
-    assert!(restored == id && parsed == id && rebuilt == id);
+    // What it is made of.
+    let parts = id.parts();
+    println!("{} {} {}", parts.elapsed_millis, parts.node, parts.sequence);
+    assert_eq!(UserId::from_parts(parts)?, id);
     Ok(())
 }
 ```
 
-Converting from an integer or a string checks that the value is a valid ID for that type, so it returns a `Result`.
+To write code for any ID type, use the `typedflake::Id` trait.
 
-### Fixed IDs
-
-`from_raw` is a `const fn`, so a known ID can be a constant, checked at compile time:
+### Constants
 
 ```rust
 use typedflake::typedflake;
@@ -290,9 +272,11 @@ pub const SYSTEM_USER: UserId = match UserId::from_raw(1) {
 };
 ```
 
+An invalid number here is a compile error.
+
 ### Selecting by creation time
 
-IDs sort by time, so a range of IDs is a range of time and needs no extra column or index. `first_at` gives the smallest ID possible at an instant, in Unix milliseconds:
+IDs sort by time, so you can select a period by ID, without another column or index:
 
 ```rust
 use typedflake::typedflake;
@@ -308,15 +292,11 @@ fn january_2026() -> Option<(UserId, UserId)> {
 }
 ```
 
-An instant before the epoch gives the ID zero, and one past the last timestamp gives `None`. Use the result only as a bound: it is not a new ID.
+`first_at` takes Unix milliseconds and returns the smallest ID possible at that instant, or `None` if the format does not reach that far. Use it only to compare: it is not a new ID.
 
-### Generic code
+## Short text for URLs
 
-To write code that is generic over ID types, use the `typedflake::Id` trait.
-
-## Encoding IDs as text
-
-An ID is a number, and `to_string()` writes it in decimal: up to 19 digits. For URLs, share links, or codes people type, give the type an **alphabet** and it gains `encode()` and `decode()`:
+`to_string()` writes up to 19 digits. For links, or codes people type, give the ID an alphabet:
 
 ```rust
 use typedflake::{Alphabet, typedflake};
@@ -325,67 +305,61 @@ use typedflake::{Alphabet, typedflake};
 pub struct UserId(i64);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let id = UserId::try_from(232_900_560_974_681_078_i64)?;
+    let id = UserId::from_raw(232_900_560_974_681_078)?;
 
-    // No allocation; use it as a `&str` or print it.
-    let text = id.encode();
+    let text = id.encode(); // Works as a `&str`, without allocating.
     assert_eq!(text.as_str(), "0HCgayuFvMs");
-    println!("https://example.com/users/{text}");
 
-    // Checked like every other way of building an ID.
     assert_eq!(UserId::decode("0HCgayuFvMs")?, id);
     assert!(UserId::decode("not-an-id").is_err());
     Ok(())
 }
 ```
 
-- **Fixed length.** Every ID of a type encodes to the same number of characters.
-- **One text per ID.** `decode()` only accepts exactly what `encode()` writes.
-- **Only for text.** `to_string()` and the database keep using the number. So does Serde, unless you derive [`SerdeEncoded`](#serde).
+All the IDs of a type have the same length, and each ID has exactly one text. `to_string()`, Serde, and the database keep using the number, unless you derive [`SerdeEncoded`](#serde).
 
-### Built-in alphabets
+This is not encryption: anyone can decode an ID and see when it was created.
 
 | Alphabet | Characters | Length of an `i64` ID |
 | --- | --- | --- |
 | `Alphabet::BASE36` | `0-9 a-z` | 13 |
-| `Alphabet::BASE58` | Bitcoin's: no `0`, `O`, `I`, or `l` | 11 |
+| `Alphabet::BASE58` | No `0`, `O`, `I`, or `l` | 11 |
 | `Alphabet::BASE62` | `0-9 A-Z a-z` | 11 |
 | `Alphabet::BASE64_URL` | `- 0-9 A-Z _ a-z` | 11 |
 
-With these, encoded IDs sort the same way the IDs do. `BASE64_URL` has the characters of base64url in a different order: it is not base64, and its IDs can start with `-`.
+With these, the text sorts like the IDs do. `BASE64_URL` is not base64, only its characters in another order, and its text can start with `-`.
 
-### Your own alphabet
-
-Any 2 to 94 different ASCII characters work. The first one is the digit zero:
+You can also make your own from 2 to 94 different ASCII characters:
 
 ```rust
 use typedflake::{Alphabet, typedflake};
 
-// Digits and lowercase letters, without the easily confused `0`, `1`, `i`, `l`, and `o`.
+// Without the easily confused `0`, `1`, `i`, `l`, and `o`.
 pub const FRIENDLY: Alphabet = Alphabet::new("23456789abcdefghjkmnpqrstuvwxyz");
 
 #[typedflake(epoch = "2025-01-01", alphabet = FRIENDLY)]
 pub struct InviteId(i64);
 ```
 
-A repeated or unsupported character is a compile error. Fewer characters make longer IDs, and encoded IDs sort like the IDs only if the characters are listed in ASCII order.
+List the characters in ASCII order if you want the text to sort like the IDs. For code that works with any ID that has an alphabet, use the `typedflake::EncodedId` trait.
 
-To write code that is generic over encoded IDs, use the `typedflake::EncodedId` trait.
+## Serde and databases
 
-## Integrations
+Enable the feature, then add the derive to each ID that needs it:
 
-Each integration is a Cargo feature plus a derive on the IDs that need it:
-
-| Derive | Feature | For |
+| For | Feature | Derive |
 | --- | --- | --- |
-| `typedflake::Serde` | `serde` | Serde, as the decimal number |
-| `typedflake::SerdeEncoded` | `serde` | Serde, as the [encoded text](#encoding-ids-as-text) |
-| `typedflake::SqlxPostgres` | `sqlx-postgres` | SQLx 0.8 or 0.9 with PostgreSQL |
-| `typedflake::Postgres` | `postgres` | `postgres-types` 0.2 (`tokio-postgres`, `postgres`) |
+| Serde, as a decimal string | `serde` | `typedflake::Serde` |
+| Serde, as [short text](#short-text-for-urls) | `serde` | `typedflake::SerdeEncoded` |
+| SQLx 0.8 or 0.9, with PostgreSQL | `sqlx-postgres` | `typedflake::SqlxPostgres` |
+| `tokio-postgres` and `postgres`, through `postgres-types` 0.2 | `postgres` | `typedflake::Postgres` |
 
-The `tokio` feature adds `generate_async`.
+```toml
+[dependencies]
+typedflake = { version = "0.4", features = ["serde", "sqlx-postgres"] }
+```
 
-Use these derives instead of `serde::Deserialize`, `sqlx::Type`, and similar: they check every value they read. Derives that would need the raw integer do not compile on an ID type; implement those traits by hand with `get()` and `try_from()`.
+Use these instead of `serde::Serialize` or `sqlx::Type`, which do not compile on an ID because they would skip its checks. For a library not listed here, implement its trait by hand with `get()` and `from_raw()`.
 
 ### Serde
 
@@ -405,7 +379,7 @@ struct User {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let user = User {
-        id: UserId::try_from(9_007_199_254_740_993_i64)?,
+        id: UserId::from_raw(9_007_199_254_740_993)?,
         name: "Alice".to_owned(),
     };
     assert_eq!(
@@ -413,16 +387,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         r#"{"id":"9007199254740993","name":"Alice"}"#
     );
 
-    // Strings and integers are both accepted on input.
+    // Reads strings and integers.
     let user: User = serde_json::from_str(r#"{"id":42,"name":"Bob"}"#)?;
     assert_eq!(user.id.get(), 42);
     Ok(())
 }
 ```
 
-IDs are written as strings because JavaScript and many JSON parsers lose precision on large numbers.
+IDs are written as strings because JavaScript loses precision with numbers this large.
 
-To write the encoded text instead, give the type an alphabet and derive `typedflake::SerdeEncoded`:
+To send the short text instead, derive `SerdeEncoded`:
 
 ```rust
 use typedflake::{Alphabet, typedflake};
@@ -432,7 +406,7 @@ use typedflake::{Alphabet, typedflake};
 pub struct UserId(i64);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let id = UserId::try_from(232_900_560_974_681_078_i64)?;
+    let id = UserId::from_raw(232_900_560_974_681_078)?;
     assert_eq!(serde_json::to_string(&id)?, r#""0HCgayuFvMs""#);
 
     let same: UserId = serde_json::from_str(r#""0HCgayuFvMs""#)?;
@@ -441,9 +415,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-A type uses one derive or the other. `SerdeEncoded` reads only the encoded text, not integers or decimal strings, so switching an existing type to it changes what your clients must send.
+Choose one of the two for each type. `SerdeEncoded` reads only the short text, so switching an existing type to it breaks clients that send numbers.
 
 ### SQLx
+
+Your crate also needs `sqlx` itself, version 0.8 or 0.9, with its `postgres` feature. SQLx 0.9 needs Rust 1.94.
 
 ```rust
 use typedflake::typedflake;
@@ -475,11 +451,11 @@ async fn create_user(pool: &sqlx::PgPool, name: &str) -> Result<User, Box<dyn st
 }
 ```
 
-The derive uses the `sqlx` in your own `Cargo.toml`, 0.8 or 0.9, so enable its `postgres` feature there. SQLx 0.9 needs Rust 1.94 or later.
+IDs are stored as `BIGINT`. With `query!`, name the type as usual in SQLx: `id AS "id: UserId"`.
 
-IDs are stored as `BIGINT`. With the `query!` macros, use SQLx's usual type override: `id AS "id: UserId"`.
+[`examples/axum-sqlx`](https://github.com/pokedotdev/typedflake/tree/main/examples/axum-sqlx) is a small web service that uses Serde and SQLx together.
 
-### postgres-types
+### tokio-postgres and postgres
 
 ```rust
 use typedflake::typedflake;
@@ -505,22 +481,21 @@ async fn create_user(
 }
 ```
 
-Both database derives work with `i64` IDs only, since PostgreSQL has no unsigned 64-bit integer.
+Both database derives need `i64` IDs, because PostgreSQL has no unsigned 64-bit integer.
 
-[`examples/axum-sqlx`](https://github.com/pokedotdev/typedflake/tree/main/examples/axum-sqlx) is a small HTTP service that uses Serde and SQLx together.
+## Before production
 
-## Good to know
+- **Give each running process its own node.** This is what keeps IDs unique, including while a deployment replaces old instances with new ones.
+- **Keep the clocks in sync.** If a clock goes back while the process is stopped, IDs can repeat after it restarts.
+- **Do not change the epoch, the bits, or the node fields** of an ID you have already stored.
+- **Generate after `fork()`, not before.** The child would continue with the parent's node and counter. Give it its own node.
+- **Use a fixed set of nodes.** Each one you generate with keeps a little memory until the process exits, so do not make one per request.
+- **Do not compare numbers across types.** A `UserId` and an `OrderId` can hold the same number.
+- **Expect a rough order between nodes.** IDs from one node are strictly ordered; between nodes, the order is as good as their clocks.
 
-- **Each process needs its own node.** Two processes generating the same ID type with the same node can produce the same ID.
-- **Keep the system clock in sync.** A clock that jumps backwards while the process is stopped can lead to repeated IDs after it restarts.
-- **Do not generate on both sides of a `fork()`.** The child copies the parent's state and node, so both would produce the same IDs. Start generating after forking, with a different node in each process.
-- **Nodes stay in memory.** Each node you generate with keeps a small state until the process exits, so use a fixed set of nodes, not one per request.
-- **IDs are unique per type.** A `UserId` and an `OrderId` can have the same number.
-- **IDs sort roughly by creation time.** Exactly within one node, and across nodes as closely as their clocks agree.
+## Upgrading
 
-## Migrating
-
-See [`MIGRATION.md`](https://github.com/pokedotdev/typedflake/blob/main/MIGRATION.md) for the API changes between versions and for how to keep reading existing 0.1 IDs.
+[`MIGRATION.md`](https://github.com/pokedotdev/typedflake/blob/main/MIGRATION.md) explains what to change between versions and how to keep reading IDs from 0.1.
 
 ## Performance
 

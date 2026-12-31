@@ -24,8 +24,24 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! `17` is the node: a number that identifies this process. Every running
+//! process needs a different one, or they can create the same IDs.
+//!
 //! `UserId` and `OrderId` are separate types: they cannot be mixed up, and each
 //! keeps its own generation state.
+//!
+//! # Where to look
+//!
+//! - [`Id`]: every method of an ID type. They are also inherent methods, so you
+//!   do not need to import the trait.
+//! - [`#[typedflake]`](macro@typedflake): the options of a declaration.
+//! - [`GenerateError`]: why `generate` can fail.
+//! - [`TypedNode`](macro@TypedNode): nodes with several named parts.
+//! - [`Generator`]: generating without [`init`].
+//! - [`Alphabet`]: short text for URLs.
+//!
+//! The [README](https://github.com/pokedotdev/typedflake#readme) is a guide with
+//! an example for each task.
 //!
 //! # Uniqueness
 //!
