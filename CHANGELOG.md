@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+## [0.4.2](https://github.com/pokedotdev/typedflake/compare/v0.4.1...v0.4.2) - 2026-12-31
+
+### Added
+
+- scramble the encoded text of IDs
+
+### Fixed
+
+- let `scramble` be a name in scope where IDs are declared
+
+### Other
+
+- compare encoded text as bytes and share the state lookup
+- hash scramble rounds in a single SipHash block
+- simplify the guide and show how to make private cursors
+- say what scrambled IDs can still reveal
+
 ### Added
 
 - `scramble` option, which makes the text of `encode()` and `SerdeEncoded` look random. `Scramble::unkeyed` only changes how it looks; `Scramble::new` takes a secret key and hides when IDs were created. The integer and types without the option are unchanged.
