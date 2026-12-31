@@ -126,26 +126,29 @@ fn values(c: &mut Criterion) {
     });
 
     let base62 = Base62Id::try_from(id.get()).unwrap();
-    let base62_text = base62.encode();
+    let base62_encoded = base62.encode();
+    let base62_text = base62_encoded.as_str();
     group.bench_function("encode_base62", |b| b.iter(|| black_box(base62).encode()));
     group.bench_function("decode_base62", |b| {
-        b.iter(|| Base62Id::decode(black_box(base62_text.as_str())).unwrap())
+        b.iter(|| Base62Id::decode(black_box(base62_text)).unwrap())
     });
     let scrambled = ScrambledId::try_from(id.get()).unwrap();
-    let scrambled_text = scrambled.encode();
+    let scrambled_encoded = scrambled.encode();
+    let scrambled_text = scrambled_encoded.as_str();
     group.bench_function("encode_scrambled", |b| {
         b.iter(|| black_box(scrambled).encode())
     });
     group.bench_function("decode_scrambled", |b| {
-        b.iter(|| ScrambledId::decode(black_box(scrambled_text.as_str())).unwrap())
+        b.iter(|| ScrambledId::decode(black_box(scrambled_text)).unwrap())
     });
     let base64 = Base64Id::try_from(id.get()).unwrap();
-    let base64_text = base64.encode();
+    let base64_encoded = base64.encode();
+    let base64_text = base64_encoded.as_str();
     group.bench_function("encode_base64_url", |b| {
         b.iter(|| black_box(base64).encode())
     });
     group.bench_function("decode_base64_url", |b| {
-        b.iter(|| Base64Id::decode(black_box(base64_text.as_str())).unwrap())
+        b.iter(|| Base64Id::decode(black_box(base64_text)).unwrap())
     });
 
     #[cfg(feature = "serde")]

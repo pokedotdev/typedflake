@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::format::Layout;
 use crate::generator::GenerateError;
-use crate::id::Id;
 
 /// How far the clock may fall behind the last issued timestamp before it is an
 /// error.
@@ -23,7 +22,11 @@ const ROLLBACK_TOLERANCE_MILLIS: u64 = 10;
 ///
 /// A fresh state reads as "sequence 0 issued at elapsed 0". The only effect is
 /// that an ID generated exactly at the epoch millisecond starts at sequence 1.
+///
+/// Aligned to a cache line, so that threads generating with different nodes do
+/// not slow each other down.
 #[derive(Debug, Default)]
+#[repr(align(64))]
 pub(crate) struct State(AtomicU64);
 
 impl State {
@@ -92,13 +95,16 @@ static REGISTRY: Mutex<Option<Registry>> = Mutex::new(None);
 
 /// Returns the single state for an ID type and packed node, creating it on
 /// first use. States live for the rest of the process.
-pub(crate) fn shared<I: Id>(node: u64) -> Arc<State> {
+///
+/// Takes the type as a value, so that programs do not get a copy of this
+/// function for each ID type.
+pub(crate) fn shared(id_type: TypeId, node: u64) -> Arc<State> {
     // The map is never left half-updated, so a poisoned lock is still valid.
     let mut registry = REGISTRY.lock().unwrap_or_else(PoisonError::into_inner);
     Arc::clone(
         registry
             .get_or_insert_default()
-            .entry((TypeId::of::<I>(), node))
+            .entry((id_type, node))
             .or_default(),
     )
 }

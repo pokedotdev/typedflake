@@ -262,7 +262,13 @@ impl Encoded {
     /// The encoded ID.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        ascii_str(&self.bytes[..usize::from(self.len)])
+        ascii_str(self.ascii())
+    }
+
+    /// The bytes of the text. Comparisons use them because `as_str` checks
+    /// that they are UTF-8 every time.
+    fn ascii(&self) -> &[u8] {
+        &self.bytes[..usize::from(self.len)]
     }
 }
 
@@ -288,7 +294,7 @@ impl Borrow<str> for Encoded {
 
 impl PartialEq for Encoded {
     fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
+        self.ascii() == other.ascii()
     }
 }
 
@@ -302,7 +308,7 @@ impl PartialOrd for Encoded {
 
 impl Ord for Encoded {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+        self.ascii().cmp(other.ascii())
     }
 }
 
@@ -314,25 +320,25 @@ impl Hash for Encoded {
 
 impl PartialEq<str> for Encoded {
     fn eq(&self, other: &str) -> bool {
-        self.as_str() == other
+        self.ascii() == other.as_bytes()
     }
 }
 
 impl PartialEq<&str> for Encoded {
     fn eq(&self, other: &&str) -> bool {
-        self.as_str() == *other
+        *self == **other
     }
 }
 
 impl PartialEq<Encoded> for str {
     fn eq(&self, other: &Encoded) -> bool {
-        self == other.as_str()
+        other == self
     }
 }
 
 impl PartialEq<Encoded> for &str {
     fn eq(&self, other: &Encoded) -> bool {
-        *self == other.as_str()
+        *other == **self
     }
 }
 

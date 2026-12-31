@@ -561,8 +561,8 @@ Measured with `cargo bench -p typedflake --bench performance` on an AMD Ryzen 7 
 | `try_from(i64)` | under 1 ns |
 | `to_string()` | 25 ns |
 | `parse()` | 12 ns |
-| `encode()` and `decode()`, base 62 | 8 ns and 14 ns |
-| `encode()` and `decode()`, with `scramble` | 73 ns and 80 ns |
+| `encode()` or `decode()`, base 62 | 8 ns |
+| `encode()` and `decode()`, with `scramble` | 59 ns and 63 ns |
 
 ## License
 
