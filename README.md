@@ -327,8 +327,8 @@ pub struct InviteId(i64);
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id = InviteId::from_raw(1)?;
 
-    assert_eq!(id.encode().as_str(), "AwCHh75Evum"); // Without it: "11111111112".
-    assert_eq!(InviteId::decode("AwCHh75Evum")?, id);
+    assert_eq!(id.encode().as_str(), "17bc37uX6He"); // Without it: "11111111112".
+    assert_eq!(InviteId::decode("17bc37uX6He")?, id);
     Ok(())
 }
 ```

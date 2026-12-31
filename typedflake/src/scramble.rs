@@ -44,7 +44,7 @@ const MAX_LABEL_LEN: usize = 255;
 /// let id = InviteId::from_raw(1)?;
 /// let text = id.encode();
 ///
-/// assert_eq!(text.as_str(), "AwCHh75Evum");
+/// assert_eq!(text.as_str(), "17bc37uX6He");
 /// assert_eq!(InviteId::decode(&text)?, id);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -161,8 +161,12 @@ impl Scramble {
 
         // The width is part of the input so that formats of different sizes
         // that share a key and label are not related.
-        let input = (round << 56) | (u64::from(bits) << 48) | other;
-        let hash = sip_hash(self.subkey, &input.to_le_bytes());
+        //
+        // All of it fits in 6 bytes. From 8 on, SipHash needs a second block,
+        // which would add a third more work to every round.
+        let input = (round << 40) | (u64::from(bits) << 32) | other;
+        let [b0, b1, b2, b3, b4, b5, _, _] = input.to_le_bytes();
+        let hash = sip_hash(self.subkey, &[b0, b1, b2, b3, b4, b5]);
         value ^ ((hash >> (64 - width)) << shift)
     }
 }
@@ -299,85 +303,85 @@ mod tests {
                 2,
                 0x0000_0000_0000_0000,
                 0x0000_0000_0000_0002,
-                0x0000_0000_0000_0000,
+                0x0000_0000_0000_0001,
             ),
             (
                 2,
                 0x0000_0000_0000_0001,
                 0x0000_0000_0000_0003,
-                0x0000_0000_0000_0001,
+                0x0000_0000_0000_0003,
             ),
             (
                 2,
                 0x0000_0000_0000_0002,
-                0x0000_0000_0000_0001,
-                0x0000_0000_0000_0003,
+                0x0000_0000_0000_0000,
+                0x0000_0000_0000_0000,
             ),
             (
                 2,
                 0x0000_0000_0000_0003,
-                0x0000_0000_0000_0000,
+                0x0000_0000_0000_0001,
                 0x0000_0000_0000_0002,
             ),
             (
                 45,
                 0x0000_0000_0000_0000,
-                0x0000_0205_7007_9c83,
-                0x0000_0008_fbc0_50c0,
+                0x0000_1086_41c2_c2a5,
+                0x0000_1e36_3f12_8f40,
             ),
             (
                 45,
                 0x0000_0000_0000_0001,
-                0x0000_0429_726d_c53c,
-                0x0000_189e_97ab_c9c7,
+                0x0000_06a2_933c_9c24,
+                0x0000_0720_833a_68e0,
             ),
             (
                 45,
                 0x0000_1fff_ffff_ffff,
-                0x0000_0405_bd78_2238,
-                0x0000_19d3_7eb9_ad2d,
+                0x0000_0675_6d6c_5f2f,
+                0x0000_10eb_9bc1_9067,
             ),
             (
                 63,
                 0x0000_0000_0000_0000,
-                0x329a_2d47_1927_0c93,
-                0x7800_2b01_1977_569b,
+                0x7aae_d55c_907e_4005,
+                0x6648_7a54_86c3_3fde,
             ),
             (
                 63,
                 0x0000_0000_0000_0001,
-                0x4f18_d190_9b19_b205,
-                0x2274_5911_0124_24fb,
+                0x7ff8_027c_8099_299f,
+                0x4037_961e_2ee1_69db,
             ),
             (
                 63,
                 0x033b_6dd3_84e2_93f6,
-                0x3ec5_4bfe_0075_688a,
-                0x259c_f739_b57f_4930,
+                0x0e21_7332_95ef_a653,
+                0x4f91_cc25_93f9_a4a8,
             ),
             (
                 63,
                 0x7fff_ffff_ffff_ffff,
-                0x27b8_f3f9_c3b1_3f4e,
-                0x71ef_1ab4_f8d5_ddc5,
+                0x5d8e_9772_d336_50c5,
+                0x5836_15eb_dfe9_54f3,
             ),
             (
                 64,
                 0x0000_0000_0000_0000,
-                0x797f_c8a4_e77a_1700,
-                0x9b2a_ad68_758f_1f41,
+                0x92ea_de55_c873_45b9,
+                0xd332_9fe0_dd78_62f8,
             ),
             (
                 64,
                 0x0000_0000_0000_0001,
-                0x5c0d_6fd0_a841_4ab6,
-                0x898d_bb0e_03a0_62d7,
+                0xc08a_8e7a_c3bd_e44b,
+                0xb85f_85ca_38d3_93cb,
             ),
             (
                 64,
                 0xffff_ffff_ffff_ffff,
-                0x0f2d_06be_483e_7a0c,
-                0xf3ad_07cb_ce96_3afd,
+                0x3fb1_927c_8c42_1482,
+                0xd6f2_7b4f_0f9b_ef97,
             ),
         ] {
             assert_eq!(keyed.apply(bits, value), with_key, "{value} in {bits} bits");

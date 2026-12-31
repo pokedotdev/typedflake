@@ -181,9 +181,9 @@ fn encoded_ids_serialize_as_their_encoded_text() {
 #[test]
 fn scrambled_ids_serialize_as_their_scrambled_text() {
     let id = InviteId::try_from(1_i64).unwrap();
-    assert_eq!(serde_json::to_string(&id).unwrap(), r#""AwCHh75Evum""#);
+    assert_eq!(serde_json::to_string(&id).unwrap(), r#""17bc37uX6He""#);
     assert_eq!(
-        serde_json::from_str::<InviteId>(r#""AwCHh75Evum""#).unwrap(),
+        serde_json::from_str::<InviteId>(r#""17bc37uX6He""#).unwrap(),
         id
     );
 

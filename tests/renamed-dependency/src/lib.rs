@@ -58,7 +58,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<LinkId>(&json).unwrap(), link);
 
         let invite = InviteId::try_from(1_i64).unwrap();
-        assert_eq!(invite.encode().as_str(), "AwCHh75Evum");
-        assert_eq!(InviteId::decode("AwCHh75Evum").unwrap(), invite);
+        assert_eq!(invite.encode().as_str(), "17bc37uX6He");
+        assert_eq!(InviteId::decode("17bc37uX6He").unwrap(), invite);
     }
 }

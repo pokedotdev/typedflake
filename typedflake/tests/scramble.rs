@@ -66,24 +66,24 @@ fn scrambled_text_never_changes() {
     }
 
     check::<UserId>(&[
-        (0, "9TuWF7tQQft"),
-        (1, "EELgzNmU4yJ"),
-        (RAW as u64, "BVxMNLQqPwf"),
-        (i64::MAX as u64, "7eMkTCoYfV7"),
+        (0, "MXBLZJ6YQ3E"),
+        (1, "NQTYBB2FGgn"),
+        (RAW as u64, "3N5wRCHwUQ2"),
+        (i64::MAX as u64, "GecxwqtcDG8"),
     ]);
-    check::<OrderId>(&[(0, "4aWqHMAJqFF"), (1, "8VxizkvpnZX")]);
-    check::<InviteId>(&[(0, "J1zHFiopLe9"), (1, "AwCHh75Evum")]);
+    check::<OrderId>(&[(0, "ASAx2wXEdQt"), (1, "9GoxAF2kvtv")]);
+    check::<InviteId>(&[(0, "BVQg6E1g1La"), (1, "17bc37uX6He")]);
     check::<UnsignedId>(&[
-        (0, "AQjhcAdCr5c"),
-        (1, "7tzZydMggQI"),
-        (u64::MAX, "1ImPgQJ8mNA"),
+        (0, "Cc2MhzysI5B"),
+        (1, "GWtKhzF1QvD"),
+        (u64::MAX, "5T2SpeuNtsA"),
     ]);
     check::<ReducedId>(&[
-        (0, "0scy29kzn"),
-        (1, "1me7nyc70"),
-        ((1 << 45) - 1, "1kfrdggu0"),
+        (0, "6fumzba1x"),
+        (1, "2l3fbym90"),
+        ((1 << 45) - 1, "2imcg6o1b"),
     ]);
-    check::<MinimalId>(&[(0, "3"), (1, "4"), (2, "2"), (3, "1")]);
+    check::<MinimalId>(&[(0, "3"), (1, "4"), (2, "1"), (3, "2")]);
 }
 
 #[test]
