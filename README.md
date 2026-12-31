@@ -54,13 +54,13 @@ Two choices here matter in production:
 | Build from either integer type | `UserId::try_from(raw)?` |
 | Write and read decimal text | `id.to_string()` and `text.parse::<UserId>()?` |
 | Write and read short text | `id.encode()` and `UserId::decode(text)?`, with an [alphabet](#short-text-for-urls) |
-| Hide what the short text shows | [`scramble`](#hiding-what-an-id-shows) |
+| Make the short text look random, or private | [`scramble`](#text-that-looks-random) |
 | Know when it was created | `id.created_at()` or `id.unix_millis()` |
 | Find IDs by creation time | `UserId::first_at(unix_millis)` |
-| See the time, node, and sequence inside | `id.parts()` |
+| Take apart and rebuild an ID | `id.parts()` and `UserId::from_parts(parts)?` |
 | Use it with Serde or PostgreSQL | A [derive](#serde-and-databases) |
 
-Anything that builds an ID checks it, so a `UserId` is always valid. You never need to import a trait to call these methods.
+Anything that builds an ID checks it, so a `UserId` is always valid. You never need to import a trait to call these methods; `typedflake::Id` is there for code that works with any ID type.
 
 ## Declaring an ID
 
@@ -91,7 +91,7 @@ use typedflake::typedflake;
 pub struct EventId(i64);
 ```
 
-They can add up to at most 63 bits for `i64` and 64 for `u64`; more is a compile error. Fewer is fine and gives shorter numbers. Like the epoch, the layout must not change once you have stored IDs.
+They can add up to at most 63 bits for `i64` and 64 for `u64`; more is a compile error. Fewer is fine and gives shorter numbers. Choose before you store any ID, because the layout [cannot change later](#before-production).
 
 ### Sharing a format
 
@@ -170,7 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Fields are `u8`, `u16`, or `u32`. Their bits must add up to the node bits of the ID, and their order must not change once you have stored IDs. If some IDs use a plain number and others a struct, call `init` once for each.
+Fields are `u8`, `u16`, or `u32`. Their bits must add up to the node bits of the ID. If some IDs use a plain number and others a struct, call `init` once for each.
 
 ### Without `init`
 
@@ -225,41 +225,7 @@ async fn create_ids() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-## Working with IDs
-
-```rust
-use typedflake::typedflake;
-
-#[typedflake(epoch = "2025-01-01")]
-pub struct UserId(i64);
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let id = UserId::generator(17)?.generate()?;
-
-    // Integers.
-    let raw: i64 = id.get();
-    assert_eq!(UserId::from_raw(raw)?, id);
-    assert!(UserId::from_raw(-1).is_err());
-
-    // Text.
-    let text = id.to_string();
-    assert_eq!(text.parse::<UserId>()?, id);
-
-    // Creation time.
-    let created_at: std::time::SystemTime = id.created_at();
-    let unix_millis: u64 = id.unix_millis();
-
-    // What it is made of.
-    let parts = id.parts();
-    println!("{} {} {}", parts.elapsed_millis, parts.node, parts.sequence);
-    assert_eq!(UserId::from_parts(parts)?, id);
-    Ok(())
-}
-```
-
-To write code for any ID type, use the `typedflake::Id` trait.
-
-### Constants
+## Constants
 
 ```rust
 use typedflake::typedflake;
@@ -275,7 +241,7 @@ pub const SYSTEM_USER: UserId = match UserId::from_raw(1) {
 
 An invalid number here is a compile error.
 
-### Selecting by creation time
+## Selecting by creation time
 
 IDs sort by time, so you can select a period by ID, without another column or index:
 
@@ -317,9 +283,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-All the IDs of a type have the same length, and each ID has exactly one text. `to_string()`, Serde, and the database keep using the number, unless you derive [`SerdeEncoded`](#serde).
+All the IDs of a type have the same length, and each ID has exactly one text. `to_string()` and the database keep using the number. To use the short text in JSON, derive [`SerdeEncoded`](#serde).
 
-This is not encryption: anyone can decode an ID and see when it was created, unless you [hide it with a secret key](#hiding-what-an-id-shows).
+Anyone can decode this text and see when the ID was created. If that matters, make it [private](#text-that-hides-when-an-id-was-created).
 
 | Alphabet | Characters | Length of an `i64` ID |
 | --- | --- | --- |
@@ -344,9 +310,9 @@ pub struct InviteId(i64);
 
 List the characters in ASCII order if you want the text to sort like the IDs. For code that works with any ID that has an alphabet, use the `typedflake::EncodedId` trait.
 
-### Hiding what an ID shows
+### Text that looks random
 
-IDs created close together have similar text, and small ones, such as those imported from another system, start with a row of zeros. To make them all look random, add `scramble`:
+IDs created close together have similar text, and small numbers, such as IDs imported from another system, start with a row of zeros. `scramble` makes them all look random:
 
 ```rust
 use typedflake::{Alphabet, Scramble, typedflake};
@@ -363,18 +329,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     assert_eq!(id.encode().as_str(), "AwCHh75Evum"); // Without it: "11111111112".
     assert_eq!(InviteId::decode("AwCHh75Evum")?, id);
-
-    assert_eq!(id.get(), 1); // The ID is the same, also in the database.
     Ok(())
 }
 ```
 
 `"invite"` is a label. Give each type its own, so that the same number gets different text in each.
 
-| To | Use |
-| --- | --- |
-| Only change how the text looks | `Scramble::unkeyed("invite")`. Anyone can undo it. |
-| Hide when IDs were created and how many there are | `Scramble::new(KEY, "invite")`, with a secret key |
+Only the text changes, so the ID and the database stay the same. The text no longer sorts like the IDs, and its first character varies less than the rest, mostly in base 36.
+
+Decide this before you publish any text: if you add `scramble` or change the label later, old text decodes to other IDs, usually without an error.
+
+### Text that hides when an ID was created
+
+Anyone can undo `Scramble::unkeyed`. To keep the time, the node, and the number of IDs private, use `Scramble::new(KEY, "invite")` with a secret key.
 
 Create the key once, with `openssl rand -hex 16`, and keep it out of the code. This reads it from an environment variable when you compile:
 
@@ -385,19 +352,57 @@ const KEY: u128 = match u128::from_str_radix(env!("ID_KEY"), 16) {
 };
 ```
 
-Set the variable wherever the code is compiled, including CI and your editor, or the build fails. Outside production, use another key. Do not add a default: a production build that lacks the real key would use it without telling you.
+Without the variable the build fails, also in CI and your editor, so set a different key there. Do not add a default, or a production build could use it without telling you. Like the label, the key cannot change later.
 
-Before you use it:
+The key only protects the text. Check that nothing else gives the answer away:
 
-- **Never change the key or the label** of a type whose text is already in use, and do not add `scramble` to one. Old text would decode to other IDs, usually without an error.
-- **Write IDs with `encode()` or `SerdeEncoded`.** `to_string()`, `{id}`, `{id:?}`, and the `Serde` derive still show the number.
-- **The key is inside the compiled program.** Do not use it in one you give to others, like a browser or mobile app.
-- **Keep checking permissions.** Made-up text can decode to a valid ID. Answer the same for an ID that does not exist and one that is not allowed.
-- **The text no longer sorts like the IDs.** Sort by the ID, but not in a public list if the order must stay hidden.
-- **Do not show the order in another way.** If an endpoint takes any ID as a cursor, like `?after=`, its results tell which IDs are older. Accept only cursors you gave to that user, for example signed ones.
-- **Keep enough bits.** The default layout has plenty. With 40 bits and a million IDs, one in a million made-up texts is a real ID, enough to estimate how many there are.
+- **The program.** The key is inside it, so do not use one in a browser or mobile app.
+- **The number.** `to_string()`, `{id}`, `{id:?}`, and the `Serde` derive still show it. Use `encode()` or `SerdeEncoded`.
+- **Lists sorted by ID.** They show which IDs are older. Sort public ones by something else.
+- **Cursors.** If `?after=` takes any ID, someone can pass the ID of another person's order and see which of their own came later. Use [a separate type](#cursors).
+- **Missing and forbidden IDs.** Made-up text can decode to a valid ID, so always check permissions, and answer the same in both cases.
+- **Very small layouts.** With few bits, trying random text finds real IDs. The default layout has plenty.
 
-The first character is less varied than the rest. In base 36 it is always `0` or `1` for an `i64` with the default layout, so prefer base 58 or 62.
+#### Cursors
+
+Give the cursor its own type, with the same epoch and bits as the ID and another label:
+
+```rust
+use typedflake::{Alphabet, Scramble, typedflake};
+
+const KEY: u128 = 0x8f3a1c5e7b902d4466aa01ff39c2d7e1; // Read yours as shown above.
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::new(KEY, "order"),
+)]
+pub struct OrderId(i64);
+
+#[typedflake(
+    epoch = "2025-01-01",
+    alphabet = Alphabet::BASE58,
+    scramble = Scramble::new(KEY, "order-cursor"),
+)]
+pub struct OrderCursor(i64);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let last_order = OrderId::from_raw(232_900_560_974_681_078)?;
+
+    // Send this with the page.
+    let cursor = OrderCursor::from_raw(last_order.get())?;
+    let text = cursor.encode();
+
+    // Read it in the next request, for `WHERE id > $1`.
+    assert_eq!(OrderCursor::decode(&text)?.get(), last_order.get());
+
+    // The text of an order is not its cursor.
+    assert_ne!(OrderCursor::decode(&last_order.encode()), Ok(cursor));
+    Ok(())
+}
+```
+
+Use a different label for each endpoint, so that a cursor from a public list does not work in another one. A cursor still works for anyone who has it; sign it if it must belong to one user.
 
 ## Serde and databases
 
@@ -406,7 +411,7 @@ Enable the feature, then add the derive to each ID that needs it:
 | For | Feature | Derive |
 | --- | --- | --- |
 | Serde, as a decimal string | `serde` | `typedflake::Serde` |
-| Serde, as [short text](#short-text-for-urls) | `serde` | `typedflake::SerdeEncoded` |
+| Serde, as short text | `serde` | `typedflake::SerdeEncoded` |
 | SQLx 0.8 or 0.9, with PostgreSQL | `sqlx-postgres` | `typedflake::SqlxPostgres` |
 | `tokio-postgres` and `postgres`, through `postgres-types` 0.2 | `postgres` | `typedflake::Postgres` |
 
@@ -415,7 +420,9 @@ Enable the feature, then add the derive to each ID that needs it:
 typedflake = { version = "0.4", features = ["serde", "sqlx-postgres"] }
 ```
 
-Use these instead of `serde::Serialize` or `sqlx::Type`, which do not compile on an ID because they would skip its checks. For a library not listed here, implement its trait by hand with `get()` and `from_raw()`.
+The database derives need `i64` IDs, stored as `BIGINT`.
+
+Use these derives instead of `serde::Serialize` or `sqlx::Type`, which do not compile on an ID because they would skip its checks. For a library not listed here, implement its trait by hand with `get()` and `from_raw()`.
 
 ### Serde
 
@@ -452,23 +459,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 IDs are written as strings because JavaScript loses precision with numbers this large.
 
-To send the short text instead, derive `SerdeEncoded`:
+To write the [short text](#short-text-for-urls) instead, derive `SerdeEncoded` on an ID with an alphabet:
 
 ```rust
 use typedflake::{Alphabet, typedflake};
 
 #[typedflake(epoch = "2025-01-01", alphabet = Alphabet::BASE62)]
 #[derive(typedflake::SerdeEncoded)]
-pub struct UserId(i64);
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let id = UserId::from_raw(232_900_560_974_681_078)?;
-    assert_eq!(serde_json::to_string(&id)?, r#""0HCgayuFvMs""#);
-
-    let same: UserId = serde_json::from_str(r#""0HCgayuFvMs""#)?;
-    assert_eq!(same, id);
-    Ok(())
-}
+pub struct UserId(i64); // In JSON: "0HCgayuFvMs"
 ```
 
 Choose one of the two for each type. `SerdeEncoded` reads only the short text, so switching an existing type to it breaks clients that send numbers.
@@ -507,7 +505,7 @@ async fn create_user(pool: &sqlx::PgPool, name: &str) -> Result<User, Box<dyn st
 }
 ```
 
-IDs are stored as `BIGINT`. With `query!`, name the type as usual in SQLx: `id AS "id: UserId"`.
+With `query!`, name the type as usual in SQLx: `id AS "id: UserId"`.
 
 [`examples/axum-sqlx`](https://github.com/pokedotdev/typedflake/tree/main/examples/axum-sqlx) is a small web service that uses Serde and SQLx together.
 
@@ -537,14 +535,12 @@ async fn create_user(
 }
 ```
 
-Both database derives need `i64` IDs, because PostgreSQL has no unsigned 64-bit integer.
-
 ## Before production
 
 - **Give each running process its own node.** This is what keeps IDs unique, including while a deployment replaces old instances with new ones.
 - **Keep the clocks in sync.** If a clock goes back while the process is stopped, IDs can repeat after it restarts.
-- **Do not change the epoch, the bits, or the node fields** of an ID you have already stored.
-- **Do not change the key or label of a [`scramble`](#hiding-what-an-id-shows)** whose text is already in links or other systems.
+- **Do not change the epoch, the bits, or the node fields and their order** of an ID you have already stored.
+- **Do not change the alphabet, or the key and label of a `scramble`,** of an ID whose text is already in links or other systems.
 - **Generate after `fork()`, not before.** The child would continue with the parent's node and counter. Give it its own node.
 - **Use a fixed set of nodes.** Each one you generate with keeps a little memory until the process exits, so do not make one per request.
 - **Do not compare numbers across types.** A `UserId` and an `OrderId` can hold the same number.
@@ -565,10 +561,8 @@ Measured with `cargo bench -p typedflake --bench performance` on an AMD Ryzen 7 
 | `try_from(i64)` | under 1 ns |
 | `to_string()` | 25 ns |
 | `parse()` | 12 ns |
-| `encode()`, base 62 | 8 ns |
-| `decode()`, base 62 | 14 ns |
-| `encode()`, base 62 with `scramble` | 73 ns |
-| `decode()`, base 62 with `scramble` | 80 ns |
+| `encode()` and `decode()`, base 62 | 8 ns and 14 ns |
+| `encode()` and `decode()`, with `scramble` | 73 ns and 80 ns |
 
 ## License
 

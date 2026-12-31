@@ -24,15 +24,12 @@ const MAX_LABEL_LEN: usize = 255;
 /// Makes the text of an ID look random, reversibly.
 ///
 /// Give it to the `scramble` option of
-/// [`#[typedflake]`](macro@crate::typedflake), next to an `alphabet`. Only
-/// `encode`, `decode`, and [`SerdeEncoded`](macro@crate::SerdeEncoded) use it:
-/// the ID keeps its integer, and `Display`, `Debug`,
-/// [`Serde`](macro@crate::Serde), and databases keep showing it.
+/// [`#[typedflake]`](macro@crate::typedflake), next to an `alphabet`:
 ///
-/// - [`new`](Self::new) takes a secret key. Without the key, the text does not
-///   tell when or where the ID was created, or how many there are.
-/// - [`unkeyed`](Self::unkeyed) has no secret. It only changes how the text
-///   looks, and anyone can undo it.
+/// - [`unkeyed`](Self::unkeyed) only changes how the text looks. Anyone can
+///   undo it.
+/// - [`new`](Self::new) takes a secret key. Without it, the text does not tell
+///   when or where the ID was created, or how many there are.
 ///
 /// ```
 /// use typedflake::{Alphabet, Scramble, typedflake};
@@ -52,14 +49,20 @@ const MAX_LABEL_LEN: usize = 255;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
-/// The key, the label, and the format all decide the text. Changing any of them
-/// makes existing text decode to a different ID, usually without an error.
+/// It affects `encode`, `decode`, and
+/// [`SerdeEncoded`](macro@crate::SerdeEncoded). The integer, `Display`,
+/// `Debug`, [`Serde`](macro@crate::Serde), and databases do not change.
 ///
-/// Scrambled text does not sort like the IDs do, and it does not replace access
-/// checks: made-up text often decodes to a valid ID. An ID type with few bits
-/// cannot be private, since all its values can be tried. Neither is the order of
-/// IDs if something else shows it, such as a public list sorted by ID or an
-/// endpoint that accepts any ID as a cursor.
+/// Before you use it:
+///
+/// - Changing the key, the label, or the format makes existing text decode to
+///   other IDs, usually without an error.
+/// - The text does not sort like the IDs do.
+/// - Made-up text can decode to a valid ID, so check permissions as always.
+/// - A key does not hide what the application shows in another way, such as a
+///   public list sorted by ID, nor IDs with so few bits that all can be tried.
+///   The [README](https://github.com/pokedotdev/typedflake#text-that-hides-when-an-id-was-created)
+///   has a list to check.
 #[derive(Clone, Copy)]
 pub struct Scramble {
     /// Derived from the key and label, so the key itself is not kept.
