@@ -5,7 +5,7 @@ TypedFlake generates Snowflake-style IDs where each kind of ID is its own type. 
 - `typedflake/`: runtime and public interface.
 - `typedflake-macros/`: `#[typedflake]`, `TypedNode`, and the integration derives.
 - `examples/axum-sqlx/`: example application, not published.
-- `tests/renamed-dependency/`: checks generated paths under a renamed dependency, not published.
+- `tests/renamed-dependency/`: checks generated paths when `typedflake` and `sqlx` are renamed, not published.
 - `tests/sqlx-0-9/`: runs `typedflake/tests/sqlx_postgres.rs` against SQLx 0.9, not published. It needs Rust 1.94, so exclude it when testing the MSRV.
 
 ## Commands
@@ -54,7 +54,7 @@ Macros only parse, report syntax errors, and forward to the runtime through `::t
 - **One state per ID type and node.** No public path creates a second, uncoordinated one.
 - **Pure operations stay pure.** Parsing, conversion, and decomposition never touch globals or the clock.
 - **Inherent methods.** Users never need to import a trait; `Id` exists for generic code.
-- **One copy of shared files.** `README.md`, `MIGRATION.md`, and `LICENSE` inside the crates are symlinks to the root, so packages include them.
+- **One copy of shared files.** `README.md`, `MIGRATION.md`, and `LICENSE` inside the crates are symlinks to the root, so packages include them. Links in `README.md` to repository files are absolute, because crates.io resolves relative ones from `typedflake/`.
 - **Backward compatibility is not a priority.** The project is in early development.
 
 ## Testing

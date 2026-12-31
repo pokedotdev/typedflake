@@ -24,7 +24,7 @@ The format of IDs is the same, so stored IDs are unaffected.
 | `GenerateError::Clock(_)` | `GenerateError::ClockBeforeEpoch { behind_millis }` |
 | `ClockBeforeEpoch { now_unix_millis, epoch_unix_millis }` | `ClockBeforeEpoch { behind_millis }` |
 | `GenerateError::ClockRollback` for any step back | Only for more than 10 ms; smaller steps continue from the last timestamp |
-| `UserId(raw)` and `id.0` in the declaring module | `UserId::try_from(raw)` and `id.get()` |
+| `UserId(raw)` and `id.0` in the declaring module | `UserId::from_raw(raw)` and `id.get()` |
 | Attributes on the field of an ID were ignored | A compile error; put them on the struct |
 
 Third-party derives that need the integer inside the ID, such as schema generators, no longer compile on ID types, because they could skip validation. Implement those traits by hand with `get()` and `try_from()`.
@@ -126,5 +126,5 @@ All 0.1 layouts used the full 64 bits, so they need `u64` unless the top bit is 
 - **Startup.** `UserId::generate()` no longer falls back to worker 0 and process 0. Without `typedflake::init`, it returns `GenerateError::NotInitialized`.
 - **Error handling.** Generation returns `Result`. Decide per call site whether to propagate, retry, or use a waiting variant.
 - **Sequence exhaustion.** 0.1 waited for the next millisecond inside `generate()`. To keep that, call `generate_blocking()` or, in async code, `generate_async()`.
-- **Clock rollback.** A clock behind the last generated ID is now an error that clears on its own once the clock catches up.
+- **Clock rollback.** A clock behind the last generated ID is now an error that clears on its own once the clock catches up. Since 0.3, only a clock more than 10 ms behind is an error.
 - **Validation.** Negative `i64` values and values with reserved bits are rejected everywhere, including Serde and database decoding.

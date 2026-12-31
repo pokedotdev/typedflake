@@ -1,7 +1,8 @@
 //! Opt-in integration derives.
 //!
 //! Each derive only forwards to shared implementations in the runtime, which
-//! reach the ID through its `Id` implementation.
+//! reach the ID through its `Id` implementation. [`sqlx_postgres`] is the
+//! exception.
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;

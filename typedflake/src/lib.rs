@@ -42,7 +42,7 @@
 //! | Feature | Enables |
 //! | --- | --- |
 //! | `serde` | [`Serde`](macro@Serde) and [`SerdeEncoded`](macro@SerdeEncoded) derives |
-//! | `sqlx-postgres` | [`SqlxPostgres`](macro@SqlxPostgres) derive |
+//! | `sqlx-postgres` | [`SqlxPostgres`](macro@SqlxPostgres) derive for SQLx 0.8 and 0.9 |
 //! | `postgres` | [`Postgres`](macro@Postgres) derive for `postgres-types` |
 //! | `tokio` | `generate_async` methods |
 

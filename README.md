@@ -212,6 +212,7 @@ Generators are cheap to clone and safe to share between threads.
 
 `generate()` returns immediately and never waits. It returns an error when:
 
+- `init` was not called for this kind of node (`NotInitialized`), or its number does not fit the ID (`InvalidDefaultNode`);
 - all the IDs for the current millisecond are used (`SequenceExhausted`);
 - the system clock went back more than 10 ms (`ClockRollback`); it works again once the clock catches up;
 - the clock is before the epoch, or the timestamp bits have run out.
@@ -506,7 +507,7 @@ async fn create_user(
 
 Both database derives work with `i64` IDs only, since PostgreSQL has no unsigned 64-bit integer.
 
-[`examples/axum-sqlx`](examples/axum-sqlx) is a small HTTP service that uses Serde and SQLx together.
+[`examples/axum-sqlx`](https://github.com/pokedotdev/typedflake/tree/main/examples/axum-sqlx) is a small HTTP service that uses Serde and SQLx together.
 
 ## Good to know
 
@@ -515,11 +516,11 @@ Both database derives work with `i64` IDs only, since PostgreSQL has no unsigned
 - **Do not generate on both sides of a `fork()`.** The child copies the parent's state and node, so both would produce the same IDs. Start generating after forking, with a different node in each process.
 - **Nodes stay in memory.** Each node you generate with keeps a small state until the process exits, so use a fixed set of nodes, not one per request.
 - **IDs are unique per type.** A `UserId` and an `OrderId` can have the same number.
-- **IDs sort roughly by creation time.** Exactly within one node, and to the millisecond across nodes.
+- **IDs sort roughly by creation time.** Exactly within one node, and across nodes as closely as their clocks agree.
 
 ## Migrating
 
-See [`MIGRATION.md`](MIGRATION.md) for the API changes between versions and for how to keep reading existing 0.1 IDs.
+See [`MIGRATION.md`](https://github.com/pokedotdev/typedflake/blob/main/MIGRATION.md) for the API changes between versions and for how to keep reading existing 0.1 IDs.
 
 ## Performance
 
@@ -537,7 +538,7 @@ Measured with `cargo bench -p typedflake --bench performance` on an AMD Ryzen 7 
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](https://github.com/pokedotdev/typedflake/blob/main/LICENSE)
 
 ## Acknowledgments
 

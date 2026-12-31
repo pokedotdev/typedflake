@@ -1,4 +1,4 @@
-//! The primary usage patterns from the design, compiled together.
+//! The primary usage patterns, compiled together.
 
 
 use typedflake::{Alphabet, BitLayout, Encoded, Epoch, Format, Generator, Parts, TypedNode, typedflake};

@@ -1,6 +1,6 @@
 [package]
 name = "renamed-dependency"
-description = "Checks that generated code works when `typedflake` is renamed in the manifest"
+description = "Checks that generated code works when `typedflake` and `sqlx` are renamed in the manifest"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
